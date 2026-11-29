@@ -31,6 +31,7 @@ Value ──┬─ NullV / BoolV / NumV / StrV
 
 | 特性 | 实现 |
 | --- | --- |
+| 运行模式 | `hasMainEntry()` 扫顶层语句决定模式；main 模式走 `evalDeclarations()` + `callTrigger("main", argv)` |
 | 作用域 | `Scope` 用 `shared_ptr` 连成链（闭包要比创建它的块活得久） |
 | 块 | 新建子作用域，块值 = 末尾裸表达式 |
 | 解构 | `let a, b = $[1, 2]` 按位置展开 |
@@ -42,7 +43,7 @@ Value ──┬─ NullV / BoolV / NumV / StrV
 | `@导出` | 查 `Host::exports`，缺失 → `ErrKind::Host` |
 | `when` | 注册到 `Host::triggers`（宿主侧事件循环再调） |
 | `@quit()` | 解释器内置：`quit_ = true` 并抛 `QuitSignal`，`run()` 捕获后返回 null（不跑 `@main`） |
-| `@main(args)` | 不是普通函数而是**启动触发器**：`run()` 顶层执行完后，若脚本注册了 `when @main`，用运行参数列表调用它 |
+| `@main(args)` | **程序入口**（C++ `main` 的语义）：一旦顶层声明了 `when @main`，`run()` 不再顺序执行脚本——只执行顶层声明（let/const/fun/class/enum/struct/when），跳过普通语句，然后用运行参数列表调用 main，程序值 = 它的返回值 |
 
 ## 生命周期注意事项
 

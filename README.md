@@ -17,7 +17,7 @@
 | 面向对象 | `Object` 是内建根类（实现全部默认协议），用户类自动继承它；`enum` / `struct` 是匿名值 |
 | 运算符重载 | 魔法名 `$add$` `$eq$` `$str$` … 共 37 个，固定名单（`grammar/SigilMagicLexer.g4`） |
 | 宿主对接 | `@名字(参数…)` 调用外部能力；`when @名字(形参) { }` 注册触发器 |
-| 默认外部能力 | `@quit()` 立即结束程序；`when @main(args)` 启动触发器，`args` 是运行参数列表 |
+| 默认外部能力 | `@quit()` 立即结束程序；`when @main(args)` 是**程序入口**（见下） |
 | 错误处理 | `throw <expr>` / `try … catch (e) … finally` |
 | 注释 | `#` 行注释、`## … ##` 块注释、`### … ###` 文档注释 |
 | 多文件 | `import 'x.sig'`、`include 'x.ohd'`（头文件是独立小语言） |
@@ -53,6 +53,24 @@ cmake --build build-cpp -j8
 
 # 4) 测试
 scripts/test-cpp.sh
+```
+
+## 两种运行模式
+
+| 脚本里有 `when @main` | 行为 |
+| --- | --- |
+| 有 | **不按顺序执行**（等价于 C++ 的 `main`）：只执行顶层**声明**（`let`/`const`/`fun`/`class`/`enum`/`struct`/`when`），跳过普通语句，然后以 `@main` 为入口，`args` 是运行参数列表，程序值 = `main` 的返回值 |
+| 无 | 按顺序执行顶层语句，程序值 = 末尾裸表达式 |
+
+```
+when @main(args) { @print('entry, args=' + args); 7 };
+
+@print('这行不会执行');      # main 模式下普通语句被跳过
+let helper = fun (x) { x * 2 };   # 声明照常执行，main 里可以直接用
+```
+
+```bash
+./build-cpp/sigil-cpp app.sig alpha beta   # → entry, args=["alpha", "beta"]
 ```
 
 ## 对象模型

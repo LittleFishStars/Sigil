@@ -47,7 +47,8 @@ using HostFn = std::function<V(const std::vector<V> &, const std::map<std::strin
 
 struct Host {
 	std::map<std::string, HostFn> exports;
-	std::map<std::string, std::vector<std::pair<std::vector<std::string>, std::function<void(const std::vector<V> &)>>>> triggers;
+	std::map<std::string,
+	         std::vector<std::pair<std::vector<std::string>, std::function<V(const std::vector<V> &)>>>> triggers;
 	void reg(const std::string &name, HostFn fn) { exports[name] = std::move(fn); }
 	V call(const std::string &name, const std::vector<V> &args, const std::map<std::string, V> &named);
 };
@@ -133,6 +134,11 @@ private:
 	V evalBodyInCurrent(SigilCore::BlockContext *ctx);
 	void installObjectBase();
 	void installBuiltins();
+	/** 顶层是否声明了 when @main(...) */
+	bool hasMainEntry(SigilCore::ProgramContext *program);
+	/** 只执行“声明类”顶层语句（let/const/fun/class/enum/struct/when/include） */
+	void evalDeclarations(SigilCore::ProgramContext *program);
+	V callTrigger(const std::string &name, const std::vector<V> &args);
 	V evalIf(SigilCore::IfelseExpressionContext *ctx);
 	V evalWhile(SigilCore::WhileExpressionContext *ctx);
 	V evalDoWhile(SigilCore::DowhileExpressionContext *ctx);

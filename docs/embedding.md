@@ -24,8 +24,9 @@ V result = vm.run(source, "script.sig");   // 程序值 = 末尾裸表达式
 
 - 名字是**点分**的：`@qq.send(...)` → `reg("qq.send", ...)`
 - 缺失的名字抛 `ErrKind::Host`，可以被脚本里的 `try/catch` 捕获
-- **解释器自带两个默认外部能力**：`@quit()`（结束当前 run）与 `when @main(args)`（启动触发器，
-  `args` 为传给 `Interp::run` 的运行参数列表）。宿主若自行注册同名 `quit`，以宿主的实现为准
+- **解释器自带两个默认外部能力**：`@quit()`（结束当前 run，`interp.quit()` 可查）与
+  `when @main(args)`（程序入口：声明了它就只跑声明再跑 main，`args` 为 `Interp::run` 的运行参数）。
+  宿主若自行注册同名 `quit`，以宿主的实现为准
 - `Interp::run(source, filename, args)` 的第三个参数就是运行参数；`run()` 返回后可用
   `interp.quit()` 判断是否被 `@quit()` 提前结束
 - `when @message(from, text) { ... }` 会登记到 `host->triggers["message"]`，由宿主事件循环调用

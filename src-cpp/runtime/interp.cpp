@@ -154,22 +154,87 @@ V Interp::run(const std::string &source, const std::string &filename,
 	}
 	V programValue = vnull();
 	try {
-		programValue = eval(program);
+		if (hasMainEntry(program)) {
+			/* 有 @main：脚本不再按顺序执行。
+			 * 只跑声明（let/const/fun/class/enum/struct/when/include）把名字和触发器装好，
+			 * 然后由 @main 作为入口驱动整个程序，程序值就是它的返回值（C++ main 的语义）。 */
+			evalDeclarations(program);
+			std::vector<V> argsList;
+			for (auto &a : runArgs_) argsList.push_back(vstr(a));
+			programValue = callTrigger("main", {vlist(argsList)});
+		} else {
+			programValue = eval(program);
+		}
 	} catch (const QuitSignal &) {
 		quit_ = true;
 		return vnull();
 	}
-	// 启动触发器：when @main(args) {...}，args 是运行参数列表
-	if (!quit_) {
-		auto it = host_->triggers.find("main");
-		if (it != host_->triggers.end()) {
-			std::vector<V> argsList;
-			for (auto &a : runArgs_) argsList.push_back(vstr(a));
-			const std::vector<V> argv{vlist(argsList)};
-			for (auto &[params, handler] : it->second) handler(argv);
-		}
-	}
 	return programValue;
+}
+
+/** 剥掉 atomExpr / declAtom / controlAtom / dataAtom / atom 这些包装，
+ *  拿到真正的语句节点（labeled 子类如 TriggerExprContext 命中即返回）。 */
+static antlr4::tree::ParseTree *unwrapNode(antlr4::tree::ParseTree *n) {
+	auto isStmt = [](antlr4::tree::ParseTree *x) {
+		return dynamic_cast<SigilCore::TriggerExprContext *>(x) ||
+		       dynamic_cast<SigilCore::LetExprContext *>(x) ||
+		       dynamic_cast<SigilCore::ConstExprContext *>(x) ||
+		       dynamic_cast<SigilCore::FuncExprContext *>(x) ||
+		       dynamic_cast<SigilCore::ClassExprContext *>(x) ||
+		       dynamic_cast<SigilCore::EnumExprContext *>(x) ||
+		       dynamic_cast<SigilCore::StructExprContext *>(x);
+	};
+	while (n && !n->children.empty()) {
+		if (isStmt(n)) return n;
+		if (auto *a = dynamic_cast<SigilCore::AtomContext *>(n)) { n = a->children[0]; continue; }
+		if (auto *ae = dynamic_cast<SigilCore::AtomExprContext *>(n)) { n = ae->children[0]; continue; }
+		if (auto *da = dynamic_cast<SigilCore::DeclAtomContext *>(n)) { n = da->children[0]; continue; }
+		if (auto *ca = dynamic_cast<SigilCore::ControlAtomContext *>(n)) { n = ca->children[0]; continue; }
+		if (auto *dta = dynamic_cast<SigilCore::DataAtomContext *>(n)) { n = dta->children[0]; continue; }
+		break;
+	}
+	return n;
+}
+
+static std::string triggerName(SigilCore::TriggerExprContext *tr) {
+	std::string name;
+	for (auto *tok : tr->triggerExpression()->exportName()->IDENTIFIER()) {
+		if (!name.empty()) name += ".";
+		name += tok->getText();
+	}
+	return name;
+}
+
+bool Interp::hasMainEntry(SigilCore::ProgramContext *program) {
+	for (auto *st : program->statement()) {
+		auto *node = unwrapNode(st->expr());
+		if (auto *tr = dynamic_cast<SigilCore::TriggerExprContext *>(node))
+			if (triggerName(tr) == "main") return true;
+	}
+	return false;
+}
+
+void Interp::evalDeclarations(SigilCore::ProgramContext *program) {
+	for (auto *st : program->statement()) {
+		auto *node = unwrapNode(st->expr());
+		const bool isDecl = dynamic_cast<SigilCore::LetExprContext *>(node) ||
+		                    dynamic_cast<SigilCore::ConstExprContext *>(node) ||
+		                    dynamic_cast<SigilCore::FuncExprContext *>(node) ||
+		                    dynamic_cast<SigilCore::ClassExprContext *>(node) ||
+		                    dynamic_cast<SigilCore::EnumExprContext *>(node) ||
+		                    dynamic_cast<SigilCore::StructExprContext *>(node) ||
+		                    dynamic_cast<SigilCore::TriggerExprContext *>(node);
+		// main 模式下只跑声明，普通语句/控制流一律不执行
+		if (isDecl) eval(st);
+	}
+}
+
+V Interp::callTrigger(const std::string &name, const std::vector<V> &args) {
+	auto it = host_->triggers.find(name);
+	if (it == host_->triggers.end()) return vnull();
+	V last = vnull();
+	for (auto &[params, handler] : it->second) last = handler(args);
+	return last;
 }
 
 /* ───────────── 作用域工具 ───────────── */
@@ -924,14 +989,15 @@ std::any Interp::visitTriggerExpr(SigilCore::TriggerExprContext *ctx) {
 	std::vector<std::string> params;
 	if (auto *vl = t->varList())
 		for (auto *v : vl->var()) params.push_back(v->name()->getText());
-	host_->triggers[name].push_back({params, [self, body, scope, params](const std::vector<V> &args) {
+	host_->triggers[name].push_back({params, [self, body, scope, params](const std::vector<V> &args) -> V {
 		auto local = std::make_shared<Scope>(scope);
 		for (size_t i = 0; i < params.size(); i++) local->declare(params[i], i < args.size() ? args[i] : vnull());
 		ScopeP saved = self->scope_;
 		self->scope_ = local;
 		try {
-			self->evalBlock(body, local);
+			V r = self->evalBlock(body, local);
 			self->scope_ = saved;
+			return r;
 		} catch (...) {
 			self->scope_ = saved;
 			throw;
