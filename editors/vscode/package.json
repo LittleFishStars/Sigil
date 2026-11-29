@@ -2,7 +2,7 @@
   "name": "sigil-lang",
   "displayName": "Sigil",
   "description": "Sigil（符印语）语法高亮与智能补全",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "publisher": "sigil-lang",
   "license": "MIT",
   "engines": {
@@ -199,19 +199,19 @@
           {
             "scope": "string.quoted.single.sigil",
             "settings": {
-              "foreground": "#CE9178"
+              "foreground": "#50C878"
             }
           },
           {
             "scope": "string.quoted.double.sigil",
             "settings": {
-              "foreground": "#CE9178"
+              "foreground": "#50C878"
             }
           },
           {
             "scope": "string.quoted.backtick.sigil",
             "settings": {
-              "foreground": "#CE9178"
+              "foreground": "#50C878"
             }
           },
           {
