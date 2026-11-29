@@ -41,6 +41,8 @@ Value ──┬─ NullV / BoolV / NumV / StrV
 | `throw` | 抛 `SigilThrow{V payload, ErrKind kind, string message}`，`catch (e)` 拿到 `{message, kind, value}` 字典 |
 | `@导出` | 查 `Host::exports`，缺失 → `ErrKind::Host` |
 | `when` | 注册到 `Host::triggers`（宿主侧事件循环再调） |
+| `@quit()` | 解释器内置：`quit_ = true` 并抛 `QuitSignal`，`run()` 捕获后返回 null（不跑 `@main`） |
+| `@main(args)` | 不是普通函数而是**启动触发器**：`run()` 顶层执行完后，若脚本注册了 `when @main`，用运行参数列表调用它 |
 
 ## 生命周期注意事项
 
@@ -59,7 +61,7 @@ main.cpp                  命令行 + 演示宿主（print/log/reply/len/str）
 
 ## 已知限制
 
-- `import` 还没接（返回 null）、`when` 只登记不派发（需要宿主事件循环）
+- `import` 还没接（返回 null）；除 `@main` 外其它 `when` 只登记，派发要宿主事件循环
 - `break <标签>` 的标签匹配还没实现
 - 步数上限 5e6，没有细粒度超时
 - 数值只有 double（`//` 与 `%` 已按数学语义处理）

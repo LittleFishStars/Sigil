@@ -49,9 +49,13 @@ int main(int argc, char **argv) {
 	host->reg("len", hostLen);
 	host->reg("str", hostStr);
 
+	std::vector<std::string> args;
+	for (int i = 2; i < argc; i++) args.emplace_back(argv[i]);
+
 	Interp it(host);
 	try {
-		V v = it.run(ss.str(), argv[1]);
+		V v = it.run(ss.str(), argv[1], args);
+		if (it.quit()) return 0; // @quit() 正常退出
 		std::cout << "// " << argv[1] << " => " << v->str() << std::endl;
 	} catch (const SigilThrow &e) {
 		std::cerr << "[错误] " << e.message << std::endl;

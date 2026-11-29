@@ -1,0 +1,3 @@
+body first
+args=["alpha", "beta"]
+// tests/cases/10_main.sig => null

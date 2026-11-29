@@ -17,6 +17,7 @@
 | 面向对象 | `Object` 是内建根类（实现全部默认协议），用户类自动继承它；`enum` / `struct` 是匿名值 |
 | 运算符重载 | 魔法名 `$add$` `$eq$` `$str$` … 共 37 个，固定名单（`grammar/SigilMagicLexer.g4`） |
 | 宿主对接 | `@名字(参数…)` 调用外部能力；`when @名字(形参) { }` 注册触发器 |
+| 默认外部能力 | `@quit()` 立即结束程序；`when @main(args)` 启动触发器，`args` 是运行参数列表 |
 | 错误处理 | `throw <expr>` / `try … catch (e) … finally` |
 | 注释 | `#` 行注释、`## … ##` 块注释、`### … ###` 文档注释 |
 | 多文件 | `import 'x.sig'`、`include 'x.ohd'`（头文件是独立小语言） |
@@ -46,8 +47,9 @@ scripts/gen.sh cpp src-cpp/parser
 cmake -S src-cpp -B build-cpp -DCMAKE_BUILD_TYPE=Release
 cmake --build build-cpp -j8
 
-# 3) 运行
+# 3) 运行（脚本名之后是运行参数，传给 when @main(args)）
 ./build-cpp/sigil-cpp examples/hello.sig
+./build-cpp/sigil-cpp examples/hello.sig alpha beta
 
 # 4) 测试
 scripts/test-cpp.sh

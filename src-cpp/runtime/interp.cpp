@@ -51,6 +51,21 @@ Interp::Interp(std::shared_ptr<Host> host) : host_(std::move(host)) {
 	globals_ = std::make_shared<Scope>();
 	scope_ = globals_;
 	installObjectBase();
+	installBuiltins();
+}
+
+/* 解释器默认提供的外部能力（宿主可覆盖）：
+ *   @quit()  立即结束程序
+ *   @main    不是普通函数，而是启动触发器：run 结束后若脚本注册了 when @main，
+ *            就用运行参数调用它（见 run 末尾）。 */
+void Interp::installBuiltins() {
+	if (!host_) return;
+	if (!host_->exports.contains("quit")) {
+		host_->reg("quit", [this](const std::vector<V> &, const std::map<std::string, V> &) -> V {
+			quit_ = true;
+			throw QuitSignal{};
+		});
+	}
 }
 
 /* 内建根类 Object：实现全部魔法名的默认行为，其它类都继承它。
@@ -114,7 +129,10 @@ V Interp::eval(tree::ParseTree *t) {
 	}
 }
 
-V Interp::run(const std::string &source, const std::string &filename) {
+V Interp::run(const std::string &source, const std::string &filename,
+              const std::vector<std::string> &args) {
+	runArgs_ = args;
+	quit_ = false;
 	inputs_.push_back(std::make_unique<ANTLRInputStream>(source));
 	auto &input = *inputs_.back();
 	lexers_.push_back(std::make_unique<SigilLexer>(&input));
@@ -134,7 +152,24 @@ V Interp::run(const std::string &source, const std::string &filename) {
 		std::string msg = filename + ": " + (lexErr.errors.empty() ? parseErr.errors[0] : lexErr.errors[0]);
 		throw SigilThrow{vstr(msg), ErrKind::Syntax, msg};
 	}
-	return eval(program);
+	V programValue = vnull();
+	try {
+		programValue = eval(program);
+	} catch (const QuitSignal &) {
+		quit_ = true;
+		return vnull();
+	}
+	// 启动触发器：when @main(args) {...}，args 是运行参数列表
+	if (!quit_) {
+		auto it = host_->triggers.find("main");
+		if (it != host_->triggers.end()) {
+			std::vector<V> argsList;
+			for (auto &a : runArgs_) argsList.push_back(vstr(a));
+			const std::vector<V> argv{vlist(argsList)};
+			for (auto &[params, handler] : it->second) handler(argv);
+		}
+	}
+	return programValue;
 }
 
 /* ───────────── 作用域工具 ───────────── */
@@ -886,12 +921,21 @@ std::any Interp::visitTriggerExpr(SigilCore::TriggerExprContext *ctx) {
 	auto *body = t->block();
 	ScopeP scope = scope_;
 	Interp *self = this;
-	host_->triggers[name].push_back({{}, [self, body, scope](const std::vector<V> &) {
+	std::vector<std::string> params;
+	if (auto *vl = t->varList())
+		for (auto *v : vl->var()) params.push_back(v->name()->getText());
+	host_->triggers[name].push_back({params, [self, body, scope, params](const std::vector<V> &args) {
 		auto local = std::make_shared<Scope>(scope);
+		for (size_t i = 0; i < params.size(); i++) local->declare(params[i], i < args.size() ? args[i] : vnull());
 		ScopeP saved = self->scope_;
 		self->scope_ = local;
-		self->evalBlock(body, local);
-		self->scope_ = saved;
+		try {
+			self->evalBlock(body, local);
+			self->scope_ = saved;
+		} catch (...) {
+			self->scope_ = saved;
+			throw;
+		}
 	}});
 	return V(vnull());
 }

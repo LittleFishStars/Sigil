@@ -22,6 +22,8 @@ struct SigilThrow {
 struct BreakSignal { std::string label; };
 struct ContinueSignal { std::string label; };
 struct ReturnSignal { V value; };
+/** @quit()：不是错误，直接结束当前 run */
+struct QuitSignal {};
 
 struct Scope;
 using ScopeP = std::shared_ptr<Scope>;
@@ -53,7 +55,12 @@ struct Host {
 class Interp : public SigilCoreBaseVisitor {
 public:
 	explicit Interp(std::shared_ptr<Host> host);
-	V run(const std::string &source, const std::string &filename = "<source>");
+	V run(const std::string &source, const std::string &filename = "<source>",
+	      const std::vector<std::string> &args = {});
+	/** 上一次 run 传入的运行参数 */
+	const std::vector<std::string> &runArgs() const { return runArgs_; }
+	/** 是否因为 @quit() 提前结束 */
+	bool quit() const { return quit_; }
 
 	/* 调用入口（函数 / 原生 / 类） */
 	V callValue(const V &callee, const std::vector<V> &args, const std::map<std::string, V> &named);
@@ -125,6 +132,7 @@ private:
 	/** 在当前作用域里执行块内容（不新建作用域，用于函数体） */
 	V evalBodyInCurrent(SigilCore::BlockContext *ctx);
 	void installObjectBase();
+	void installBuiltins();
 	V evalIf(SigilCore::IfelseExpressionContext *ctx);
 	V evalWhile(SigilCore::WhileExpressionContext *ctx);
 	V evalDoWhile(SigilCore::DowhileExpressionContext *ctx);
@@ -151,6 +159,8 @@ private:
 	ScopeP scope_;
 	ScopeP globals_;
 	std::shared_ptr<ClassV> objectClass_;
+	std::vector<std::string> runArgs_;
+	bool quit_ = false;
 	/* 语法树必须比解释过程活得久：闭包/方法体里保存着 ctx 指针，
 	 * 所以 lexer/token/parser 全部挂在解释器上（每次 run 追加一份）。 */
 	std::vector<std::unique_ptr<antlr4::ANTLRInputStream>> inputs_;

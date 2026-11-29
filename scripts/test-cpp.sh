@@ -7,7 +7,10 @@ BIN="${BIN:-$ROOT/build-cpp/sigil-cpp}"
 fail=0
 for f in "$ROOT"/tests/cases/*.sig; do
 	base="${f%.sig}"
-	got=$("$BIN" "$f" 2>&1 | sed "s|$ROOT/||")
+	extra=""
+	[ -f "$base.args" ] && extra=$(cat "$base.args")
+	# shellcheck disable=SC2086
+	got=$("$BIN" "$f" $extra 2>&1 | sed "s|$ROOT/||")
 	if [ -f "$base.out" ]; then
 		want=$(cat "$base.out")
 		if [ "$got" != "$want" ]; then
