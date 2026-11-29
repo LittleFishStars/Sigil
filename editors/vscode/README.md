@@ -22,7 +22,7 @@ cd editors/vscode
 npm install
 npm run compile
 npx @vscode/vsce package --no-dependencies
-code --install-extension sigil-0.3.2.vsix
+code --install-extension sigil-0.3.3.vsix
 ```
 
 ```bash
@@ -58,6 +58,7 @@ npm install && npm run compile
 
 | 版本 | 内容 |
 | --- | --- |
+| 0.3.3 | 魔法名改深紫 `#9C27B0` |
 | 0.3.2 | 字符串改翠绿 `#50C878` |
 | 0.3.1 | 字符串改暖橙，与变量区分；转义符与 `${}` 插值单独配色 |
 | 0.3.0 | 运行支持：跑文件/带参数/跑选区/停止/构建解释器，输出面板与解释器自动定位 |
@@ -79,7 +80,7 @@ node scripts/check-grammar.js   # 用真实分词器校验语法高亮
 ```
 
 插件通过 `contributes.configurationDefaults` 内置了一套配色（变量 浅蓝、**形参/具名实参 浅绿**、
-**字符串 翠绿**、类型与基类 青绿、普通函数调用 黄、`@导出` 亮蓝加粗、魔法名 紫斜体、
+**字符串 翠绿**、类型与基类 青绿、普通函数调用 黄、`@导出` 亮蓝加粗、魔法名 深紫斜体、
 `<标签>` 金、文档注释 tag 青斜体、`$`/`@` 符号本身 暗灰），**用户设置优先**，想改直接覆盖：
 
 ```json
