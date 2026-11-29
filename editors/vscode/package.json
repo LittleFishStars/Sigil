@@ -2,7 +2,7 @@
   "name": "sigil-lang",
   "displayName": "Sigil",
   "description": "Sigil（符印语）语法高亮与智能补全",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "sigil-lang",
   "license": "MIT",
   "engines": {
@@ -20,7 +20,12 @@
   "main": "./out/extension.js",
   "activationEvents": [
     "onLanguage:sigil",
-    "onLanguage:sigil-header"
+    "onLanguage:sigil-header",
+    "onCommand:sigil.run",
+    "onCommand:sigil.runWithArgs",
+    "onCommand:sigil.runSelection",
+    "onCommand:sigil.stop",
+    "onCommand:sigil.build"
   ],
   "contributes": {
     "languages": [
@@ -192,6 +197,110 @@
             }
           }
         ]
+      }
+    },
+    "commands": [
+      {
+        "command": "sigil.run",
+        "title": "运行当前文件",
+        "category": "Sigil",
+        "icon": "$(play)"
+      },
+      {
+        "command": "sigil.runWithArgs",
+        "title": "运行（带参数）",
+        "category": "Sigil",
+        "icon": "$(run-with-args)"
+      },
+      {
+        "command": "sigil.runSelection",
+        "title": "运行选中代码",
+        "category": "Sigil"
+      },
+      {
+        "command": "sigil.stop",
+        "title": "停止运行",
+        "category": "Sigil",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "sigil.build",
+        "title": "构建解释器",
+        "category": "Sigil",
+        "icon": "$(tools)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "sigil.run",
+          "when": "resourceLangId == sigil",
+          "group": "navigation@1"
+        },
+        {
+          "command": "sigil.stop",
+          "when": "sigil.running",
+          "group": "navigation@2"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "sigil.run",
+          "when": "resourceLangId == sigil",
+          "group": "navigation@1"
+        },
+        {
+          "command": "sigil.runWithArgs",
+          "when": "resourceLangId == sigil",
+          "group": "navigation@2"
+        },
+        {
+          "command": "sigil.runSelection",
+          "when": "editorHasSelection && resourceLangId == sigil",
+          "group": "navigation@3"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "sigil.run",
+          "when": "resourceExtname == .sig",
+          "group": "navigation@1"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "sigil.run",
+        "key": "ctrl+f5",
+        "when": "resourceLangId == sigil"
+      },
+      {
+        "command": "sigil.stop",
+        "key": "shift+f5",
+        "when": "sigil.running"
+      }
+    ],
+    "configuration": {
+      "title": "Sigil",
+      "properties": {
+        "sigil.interpreterPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "解释器路径。留空则依次查找工作区的 `build/sigil-cpp`、`build/sigil`、PATH 上的 `sigil-cpp` / `sigil`。"
+        },
+        "sigil.defaultArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "每次运行都附加的参数（会传给 `when @main(args)`）。"
+        },
+        "sigil.clearOutputOnRun": {
+          "type": "boolean",
+          "default": true,
+          "description": "每次运行前清空输出面板。"
+        }
       }
     }
   },

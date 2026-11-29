@@ -12,6 +12,7 @@ Sigil（符印语）的编辑器支持：**语法高亮** + **智能补全** + *
 | 悬停 | 关键字 / 魔法名 / 内置导出各一句说明 |
 | 片段 | `when` `main` `fun` `class` `enum` `struct` `for` `foreach` `try` `switch` |
 | 编辑辅助 | 注释 `#` / `## ##`、括号自动配对、`{}` 缩进、`###` 折叠 |
+| 运行 | `Ctrl+F5` 跑当前文件、带参数运行、跑选中片段、停止、构建解释器；输出在「Sigil」面板 |
 
 ## 安装
 
@@ -30,12 +31,34 @@ cd editors/vscode
 npm install && npm run compile
 ```
 
+## 运行
+
+| 操作 | 入口 |
+| --- | --- |
+| 运行当前文件 | 编辑器标题栏 ▶ / 右键「运行当前文件」/ 资源管理器右键 / `Ctrl+F5` |
+| 运行（带参数） | 右键「运行（带参数）」，空格分隔、支持引号，参数会传给 `when @main(args)` |
+| 运行选中代码 | 选中后右键「运行选中代码」（写成临时 `.sig` 跑完即删） |
+| 停止 | 标题栏 ■ / `Shift+F5`（先 SIGTERM，2 秒后 SIGKILL） |
+| 构建解释器 | 命令面板「Sigil: 构建解释器」，在仓库根跑 `cmake -S src -B build && cmake --build build` |
+
+解释器定位顺序：设置 `sigil.interpreterPath` → 工作区 `build/sigil-cpp` → `PATH` 上的 `sigil-cpp` / `sigil`。
+运行前若文件有未保存修改会提示「保存并运行」；输出写到「Sigil」输出面板。
+
+```json
+{
+  "sigil.interpreterPath": "/home/you/Projects/Sigil/build/sigil-cpp",
+  "sigil.defaultArgs": ["--verbose"],
+  "sigil.clearOutputOnRun": true
+}
+```
+
 ## 版本与发布
 
 每次改动都递增 `package.json` 的 `version` 并重新打包（`CHANGELOG.md` 记录对应条目）：
 
 | 版本 | 内容 |
 | --- | --- |
+| 0.3.0 | 运行支持：跑文件/带参数/跑选区/停止/构建解释器，输出面板与解释器自动定位 |
 | 0.2.0 | 高亮修复一批：规则优先级、类型/形参/基类、内置配色、具名实参、`@名字` 触发器、`$`/`@` 暗化 |
 | 0.1.0 | 首版：语法高亮 + 补全 + 悬停 + 片段 |
 

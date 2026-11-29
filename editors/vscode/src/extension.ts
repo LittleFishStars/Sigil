@@ -3,6 +3,7 @@
  * 补全来源：语言关键字、37 个魔法名、内置导出、当前文档里定义的名字、头文件里的类型。
  */
 import * as vscode from "vscode";
+import { build, runActiveFile, runSelection, runWithArgs, stop } from "./runner";
 
 const KEYWORDS: Array<[string, string]> = [
 	["let", "声明变量（可只声明不赋值）"],
@@ -144,6 +145,11 @@ export function activate(context: vscode.ExtensionContext) {
 	context.subscriptions.push(
 		vscode.languages.registerCompletionItemProvider(selector, new SigilCompletionProvider(), "@", "$", ".", "<"),
 		vscode.languages.registerHoverProvider(selector, new SigilHoverProvider()),
+		vscode.commands.registerCommand("sigil.run", (uri?: vscode.Uri) => runActiveFile(uri)),
+		vscode.commands.registerCommand("sigil.runWithArgs", (uri?: vscode.Uri) => runWithArgs(uri)),
+		vscode.commands.registerCommand("sigil.runSelection", () => runSelection()),
+		vscode.commands.registerCommand("sigil.stop", () => stop()),
+		vscode.commands.registerCommand("sigil.build", () => build()),
 	);
 }
 

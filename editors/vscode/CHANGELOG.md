@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0
+
+- 新增运行能力：
+  - `Sigil: 运行当前文件`（编辑器标题栏 ▶、右键菜单、资源管理器右键、Ctrl+F5）
+  - `Sigil: 运行（带参数）`：输入参数后传给 `when @main(args)`，支持引号
+  - `Sigil: 运行选中代码`：把选区写成临时 `.sig` 跑一遍
+  - `Sigil: 停止运行`（Shift+F5，先 SIGTERM 再 SIGKILL）
+  - `Sigil: 构建解释器`：在仓库里跑 cmake 构建
+- 解释器定位顺序：`sigil.interpreterPath` → 工作区 `build/sigil-cpp` → PATH 上的 `sigil-cpp` / `sigil`
+- 输出写到「Sigil」输出面板；启动失败时提示并可一键跳转「构建解释器」
+- 新增配置：`sigil.interpreterPath`、`sigil.defaultArgs`、`sigil.clearOutputOnRun`
+- 运行前若文件未保存会提示「保存并运行」
+
+
 ## 0.2.0
 
 - 修正规则优先级：`declarations` 先于 `keywords`，`let score` / `let Vec` 的变量名拿到 scope
