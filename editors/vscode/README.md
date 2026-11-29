@@ -1,0 +1,53 @@
+# Sigil for VS Code
+
+Sigil（符印语）的编辑器支持：**语法高亮** + **智能补全** + **悬停说明** + **代码片段**。
+
+## 功能
+
+| 功能 | 说明 |
+| --- | --- |
+| 语法高亮 | `.sig` 主语言、`.sigh` 头文件语言两套 TextMate 语法 |
+| 补全 | 关键字、37 个魔法名（`$add$` 等）、内置导出（`@print` `@main` …）、本文档定义的 `let/const/fun/class/enum/struct` 名字；`.sigh` 里额外补类型名 |
+| 悬停 | 关键字 / 魔法名 / 内置导出各一句说明 |
+| 片段 | `when` `main` `fun` `class` `enum` `struct` `for` `foreach` `try` `switch` |
+| 编辑辅助 | 注释 `#` / `## ##`、括号自动配对、`{}` 缩进、`###` 折叠 |
+
+## 安装
+
+```bash
+# 方式一：打包后安装
+cd editors/vscode
+npm install
+npm run compile
+npx @vscode/vsce package --no-dependencies
+code --install-extension sigil-0.1.0.vsix
+```
+
+```bash
+# 方式二：开发模式（按 F5 打开扩展宿主，Open Folder 选本目录）
+cd editors/vscode
+npm install && npm run compile
+```
+
+## 开发
+
+```bash
+npm install            # typescript + @types/vscode + vscode-textmate + vscode-oniguruma
+npm run compile        # 编译 src/extension.ts → out/
+node scripts/check-grammar.js   # 用真实分词器校验语法高亮
+```
+
+`scripts/check-grammar.js` 会加载两套 TextMate 语法，对 `examples/hello.sig` 与 `examples/qq.sigh`
+分词，并检查关键字/魔法名/字符串/注释/导出等关键 scope 是否命中（当前 53 + 12 个 token）。
+
+## 文件
+
+```
+package.json                        插件清单（语言、语法、片段、激活事件）
+syntaxes/sigil.tmLanguage.json      主语言高亮
+syntaxes/sigil-header.tmLanguage.json 头文件高亮
+language-configuration.json         注释/括号/缩进/折叠/词法
+snippets/sigil.json                 代码片段
+src/extension.ts                    补全 + 悬停
+scripts/check-grammar.js            高亮自检
+```

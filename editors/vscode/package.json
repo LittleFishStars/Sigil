@@ -1,0 +1,83 @@
+{
+  "name": "sigil-lang",
+  "displayName": "Sigil",
+  "description": "Sigil（符印语）语法高亮与智能补全",
+  "version": "0.1.0",
+  "publisher": "sigil-lang",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "keywords": [
+    "sigil",
+    "scripting",
+    "dsl"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onLanguage:sigil",
+    "onLanguage:sigil-header"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "sigil",
+        "aliases": [
+          "Sigil",
+          "sigil"
+        ],
+        "extensions": [
+          ".sig"
+        ],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "sigil-header",
+        "aliases": [
+          "Sigil Header",
+          "sigh"
+        ],
+        "extensions": [
+          ".sigh"
+        ],
+        "configuration": "./syntaxes/sigil-header-language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "sigil",
+        "scopeName": "source.sigil",
+        "path": "./syntaxes/sigil.tmLanguage.json"
+      },
+      {
+        "language": "sigil-header",
+        "scopeName": "source.sigil.header",
+        "path": "./syntaxes/sigil-header.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "sigil",
+        "path": "./snippets/sigil.json"
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p tsconfig.json",
+    "watch": "tsc -watch -p tsconfig.json",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/vscode": "1.75",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@types/node": "^26.6.11",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.3.2"
+  }
+}

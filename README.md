@@ -34,6 +34,7 @@ tests/cases/     语义用例（.sig + 期望输出 .out）
 scripts/gen.sh   生成解析器（默认 cpp，也可用 java 等目标自测语法）
 scripts/test-cpp.sh  跑 tests/cases
 docs/            syntax.md（语言规格）、runtime.md（实现说明）、embedding.md（嵌入指南）
+editors/vscode/  VS Code 插件：语法高亮 + 补全（用法见该目录 README）
 examples/        hello.sig、qq.sigh
 ```
 

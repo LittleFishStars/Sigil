@@ -1,0 +1,55 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Sigil Header",
+  "scopeName": "source.sigil.header",
+  "patterns": [
+    { "include": "#namespace" },
+    { "include": "#comments" },
+    { "include": "#declarations" },
+    { "include": "#types" }
+  ],
+  "repository": {
+    "namespace": {
+      "patterns": [
+        {
+          "match": "^(#)([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)*)",
+          "captures": {
+            "1": { "name": "punctuation.definition.namespace.sigil" },
+            "2": { "name": "entity.name.namespace.sigil" }
+          }
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        { "name": "comment.block.documentation.sigil", "begin": "'''", "end": "'''" },
+        { "name": "comment.block.sigil", "begin": "/\\*", "end": "\\*/" },
+        { "name": "comment.line.double-slash.sigil", "match": "//.*$" }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "(@)([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)",
+          "captures": {
+            "1": { "name": "punctuation.definition.annotation.sigil" },
+            "2": { "name": "entity.name.function.export.sigil" }
+          }
+        },
+        { "name": "keyword.operator.arrow.sigil", "match": "->" }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "match": "([A-Za-z_][A-Za-z0-9_]*)(\\s*)(:)(\\s*)([A-Za-z_][A-Za-z0-9_.]*)",
+          "captures": {
+            "1": { "name": "variable.parameter.sigil" },
+            "3": { "name": "punctuation.separator.sigil" },
+            "5": { "name": "support.type.sigil" }
+          }
+        }
+      ]
+    }
+  }
+}

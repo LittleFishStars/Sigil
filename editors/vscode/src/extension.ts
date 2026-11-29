@@ -1,0 +1,150 @@
+/**
+ * Sigil 插件：语法高亮由 TextMate 语法提供，这里只做补全（以及轻量 hover）。
+ * 补全来源：语言关键字、37 个魔法名、内置导出、当前文档里定义的名字、头文件里的类型。
+ */
+import * as vscode from "vscode";
+
+const KEYWORDS: Array<[string, string]> = [
+	["let", "声明变量（可只声明不赋值）"],
+	["const", "声明常量（必须初始化）"],
+	["fun", "定义函数：fun (a, b = 1, *rest, **named) { ... }"],
+	["class", "定义类：class (Object) { ... }"],
+	["enum", "枚举：enum { A = 1, B }"],
+	["struct", "结构体：struct { x: int; }"],
+	["if", "条件（本身是表达式，有值）"],
+	["else", "else / else if"],
+	["while", "while 循环（支持 else）"],
+	["do", "do { } while 条件"],
+	["for", "三段式循环：for let i = 0; i < n; i++ { }"],
+	["foreach", "遍历：foreach v in $[1, 2] { }"],
+	["in", "成员判断 / foreach 分隔符"],
+	["break", "跳出循环，可带 <标签> 或 <层号>"],
+	["continue", "进入下一轮，可带 <标签> 或 <层号>"],
+	["switch", "分支"],
+	["case", "switch 分支"],
+	["default", "switch 默认分支"],
+	["try", "异常处理"],
+	["catch", "捕获：catch (e) { }"],
+	["finally", "无论是否抛错都执行"],
+	["throw", "抛出错误值"],
+	["when", "触发器：when @名字(形参) { }"],
+	["import", "导入并返回目标程序的值"],
+	["include", "引入头文件（.sigh）"],
+	["true", "布尔真"],
+	["false", "布尔假"],
+	["null", "空值"],
+];
+
+const MAGIC_NAMES = [
+	"add", "sub", "mul", "div", "idiv", "mod", "pmod", "pow",
+	"band", "bor", "bxor", "bnot", "shl", "shr", "ushr",
+	"neg", "not", "and", "or",
+	"eq", "seq", "ne", "lt", "le", "gt", "ge",
+	"contains", "getitem", "setitem", "len", "call",
+	"iter", "next", "str", "bool", "hash", "init",
+];
+
+const BUILTINS: Array<[string, string]> = [
+	["@print", "内置：打印到标准输出"],
+	["@log", "内置：带 [log] 前缀的输出"],
+	["@reply", "内置：带 [reply] 前缀的输出"],
+	["@quit", "内置：立即结束程序"],
+	["@main", "内置：程序入口（when @main(args) { }）"],
+];
+
+/** 从整篇文档里扫出用户定义的名字 */
+function collectSymbols(text: string): Map<string, vscode.CompletionItemKind> {
+	const out = new Map<string, vscode.CompletionItemKind>();
+	const re = /\b(let|const|fun|class|enum|struct)\s+([A-Za-z_][A-Za-z0-9_]*)/g;
+	let m: RegExpExecArray | null;
+	while ((m = re.exec(text)) !== null) {
+		const kind =
+			m[1] === "class" || m[1] === "enum" || m[1] === "struct"
+				? vscode.CompletionItemKind.Class
+				: m[1] === "fun"
+					? vscode.CompletionItemKind.Function
+					: vscode.CompletionItemKind.Variable;
+		out.set(m[2], kind);
+	}
+	// 魔法名定义的成员（$add$ 等）也算符号
+	const magicDef = /\b(\$[a-z]+\$)\s*=/g;
+	while ((m = magicDef.exec(text)) !== null) out.set(m[1], vscode.CompletionItemKind.Method);
+	return out;
+}
+
+class SigilCompletionProvider implements vscode.CompletionItemProvider {
+	provideCompletionItems(document: vscode.TextDocument, position: vscode.Position) {
+		const linePrefix = document.lineAt(position).text.slice(0, position.character);
+		const items: vscode.CompletionItem[] = [];
+		const seen = new Set<string>();
+
+		const push = (label: string, kind: vscode.CompletionItemKind, detail?: string, doc?: string) => {
+			if (seen.has(label)) return;
+			seen.add(label);
+			const item = new vscode.CompletionItem(label, kind);
+			item.detail = detail;
+			if (doc) item.documentation = new vscode.MarkdownString(doc);
+			items.push(item);
+		};
+
+		// 1) 刚打了 @：内置导出 + 头文件里声明过的导出
+		if (/@[A-Za-z_]*$/.test(linePrefix)) {
+			for (const [name, doc] of BUILTINS) push(name, vscode.CompletionItemKind.Function, "内置导出", doc);
+			const headerRe = /@([A-Za-z_][A-Za-z0-9_.]*)\s*\(/g;
+			const text = document.getText();
+			let m: RegExpExecArray | null;
+			while ((m = headerRe.exec(text)) !== null) push("@" + m[1], vscode.CompletionItemKind.Function, "文档内声明");
+			return new vscode.CompletionList(items, false);
+		}
+
+		// 2) 刚打了 $：魔法名
+		if (/\$[A-Za-z]*$/.test(linePrefix)) {
+			const opt = vscode.workspace.getConfiguration("editor").get<boolean>("suggest.snippets", true);
+			void opt;
+			for (const name of MAGIC_NAMES) push(`$${name}$`, vscode.CompletionItemKind.Constant, "魔法名（运算符重载）");
+			return new vscode.CompletionList(items, false);
+		}
+
+		// 3) 普通补全：关键字 + 文档符号 + 内置
+		for (const [kw, doc] of KEYWORDS) push(kw, vscode.CompletionItemKind.Keyword, "关键字", doc);
+		for (const [name, kind] of collectSymbols(document.getText())) push(name, kind, "本文档定义");
+		for (const [name, doc] of BUILTINS) push(name, vscode.CompletionItemKind.Function, "内置导出", doc);
+
+		// 头文件（.sigh）：补类型名
+		if (document.languageId === "sigil-header") {
+			for (const t of ["int", "str", "bool", "null", "any", "list", "dict"]) {
+				push(t, vscode.CompletionItemKind.TypeParameter, "类型名");
+			}
+		}
+		return new vscode.CompletionList(items, false);
+	}
+}
+
+/** 鼠标悬停：关键字/魔法名/内置导出给一句说明 */
+class SigilHoverProvider implements vscode.HoverProvider {
+	provideHover(document: vscode.TextDocument, position: vscode.Position) {
+		const range = document.getWordRangeAtPosition(position, /[$@]?[A-Za-z_][A-Za-z0-9_]*\$?/);
+		if (!range) return undefined;
+		const word = document.getText(range);
+		const table = new Map<string, string>();
+		for (const [k, d] of KEYWORDS) table.set(k, d);
+		for (const [k, d] of BUILTINS) table.set(k, d);
+		for (const n of MAGIC_NAMES) table.set(`$${n}$`, `魔法名：${n}（在类里实现它即可重载对应运算符）`);
+		const doc = table.get(word);
+		if (!doc) return undefined;
+		return new vscode.Hover(new vscode.MarkdownString(`**${word}** — ${doc}`), range);
+	}
+}
+
+export function activate(context: vscode.ExtensionContext) {
+	const selector: vscode.DocumentSelector = [
+		{ language: "sigil", scheme: "*" },
+		{ language: "sigil-header", scheme: "*" },
+	];
+	context.subscriptions.push(
+		vscode.languages.registerCompletionItemProvider(selector, new SigilCompletionProvider(), "@", "$", ".", "<"),
+		vscode.languages.registerHoverProvider(selector, new SigilHoverProvider()),
+	);
+}
+
+export function deactivate() {}
