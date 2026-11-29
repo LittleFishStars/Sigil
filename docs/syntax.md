@@ -23,7 +23,7 @@ Sigil（符印语）的完整语法规格。语言最初是给 OpenQQ 的 Bot �
 10. 语义约定落地：文档注释只认「贴语句前」、成对未闭合的构造以 EOF 兜底、程序与程序段（块）都有值、
    `import` 变成表达式以接收被导入程序的值；
 11. 头文件是**独立语言**（`SigilHeader.g4` 为 combined grammar，自带词法与 parser）：第一行 `#命名空间`，随后
-   `@名字(参数: 类型) -> 类型;` 声明外部内容；主语言只用 `include 'x.ohd';` 指向它（只允许在文件最前，可多条）。
+   `@名字(参数: 类型) -> 类型;` 声明外部内容；主语言只用 `include 'x.sigh';` 指向它（只允许在文件最前，可多条）。
    两边零 import，主语言词法里不再有 `NS_DECL` / `ARROW`；
 12. 层标签：`<名字>` 贴在函数与四种循环前，`break` / `continue` 可用 `<名字>` 或 `<数字>` 跳到指定层
    （`return` 不参与，仍只返回值）；
@@ -434,9 +434,9 @@ base + 2          # ← 程序的值 = 42
 
 ## 头文件（独立语言）与 `include`
 
-头文件（约定后缀 `.ohd`）声明脚本会用到的**外部内容**，只声明、不执行。
+头文件（约定后缀 `.sigh`）声明脚本会用到的**外部内容**，只声明、不执行。
 它在语法上是**另一门小语言**：自己的词法、自己的 parser、自己的入口 `header()`，与主语言零 import。
-两者唯一的联系在**主语言**这边——脚本头部的 `include 'x.ohd';`，解释器读到它再换用头文件语言的 parser 去解析。
+两者唯一的联系在**主语言**这边——脚本头部的 `include 'x.sigh';`，解释器读到它再换用头文件语言的 parser 去解析。
 
 ```text
 #qq                          ← 第一行可见内容必须是命名空间声明（独占一行）
@@ -457,8 +457,8 @@ base + 2          # ← 程序的值 = 42
 脚本里用 `include` 导入，**只能放在文件最前面**，可多条，顺序即加载顺序：
 
 ```
-include 'qq.ohd';
-include 'ai.ohd';
+include 'qq.sigh';
+include 'ai.sigh';
 @qq.send('group', 'hi', 'hello');
 ```
 
@@ -567,7 +567,7 @@ if @flag('mentioned') { let ans = @ai(text); @reply(ans, true, true); };
 - **词法与语法已拆开**：`SigilCore` 是 parser grammar（`tokenVocab = SigilLexer`），`SigilLexer` 是独立 lexer grammar。
   原因是文档注释的 `:tag` 必须靠 ANTLR 的 lexical mode 切词，而 mode 只能定义在独立的 lexer grammar 里——
   `import` 进来的 lexer 带 mode 会直接报 `M is not a recognized mode name`（实测）。生成顺序因此变成先 lexer 后 parser。
-- `SigilCore.g4` 的 target 现为 `options { language = TypeScript; }`（配合 OpenQQ 的 Node 运行时）；要生成别的目标
+- 三份 grammar 的 target 现为 `options { language = Cpp; }`（对应 C++ 实现）；要生成别的目标
   就改这一行，命令行 `-Dlanguage=` 会被它覆盖。
 
 ## 已修复的问题：关键字被 `IDENTIFIER` 吃掉
@@ -597,10 +597,11 @@ lexer 规则按定义顺序匹配，`true` 永远先被 `TRUE` 吃掉，`BOOLEAN
 
 ## 工具链与自测方法
 
-- 生成解析器：`scripts/gen.sh cpp src-cpp/parser`（ANTLR jar 缓存在 `~/.local/share/antlr/`）
+- 生成解析器：`scripts/gen.sh cpp src/parser`（ANTLR jar 缓存在 `~/.local/share/antlr/`；
+  grammar 里 `options { language = Cpp; }` 已是默认目标，换目标时脚本只改副本）
 - C++ 目标需要 `antlr4-runtime`（Arch: `pacman -S antlr4-runtime`）
-- 构建：`cmake -S src-cpp -B build-cpp && cmake --build build-cpp -j8`
-- 冒烟：`./build-cpp/sigil-cpp examples/hello.sig`
+- 构建：`cmake -S src -B build && cmake --build build -j8`
+- 冒烟：`./build/sigil-cpp examples/hello.sig`
 - 语义用例：`scripts/test-cpp.sh`（比对 `tests/cases/*.out`）
 
 语法本身可用任意 ANTLR 目标自测：`scripts/gen.sh java` 会生成 Java 解析器到 `gen/java/`。

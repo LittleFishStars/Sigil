@@ -1,9 +1,9 @@
 # 运行时与对象模型（C++23）
 
-实现分三层，全部在 `src-cpp/`：
+实现分三层，全部在 `src/`：
 
 ```
-grammar/*.g4 ──ANTLR──► src-cpp/parser/*（生成物）
+grammar/*.g4 ──ANTLR──► src/parser/*（生成物）
                                │
                     runtime/interp.cpp（Visitor 求值）
                                │

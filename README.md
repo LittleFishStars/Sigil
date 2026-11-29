@@ -20,36 +20,36 @@
 | 默认外部能力 | `@quit()` 立即结束程序；`when @main(args)` 是**程序入口**（见下） |
 | 错误处理 | `throw <expr>` / `try … catch (e) … finally` |
 | 注释 | `#` 行注释、`## … ##` 块注释、`### … ###` 文档注释 |
-| 多文件 | `import 'x.sig'`、`include 'x.ohd'`（头文件是独立小语言） |
+| 多文件 | `import 'x.sig'`、`include 'x.sigh'`（头文件是独立小语言） |
 
 ## 目录
 
 ```
 grammar/         ANTLR4 语法：装配头 + 词法分片 + 语法分片 + 独立头文件语言
-src-cpp/         C++23 实现
+src/         C++23 实现
   runtime/         值模型、运算符、作用域、解释器、宿主接口
   main.cpp         命令行入口
   CMakeLists.txt
 tests/cases/     语义用例（.sig + 期望输出 .out）
-scripts/gen.sh   生成解析器（任意 ANTLR 目标，默认 typescript，C++ 用 cpp）
+scripts/gen.sh   生成解析器（默认 cpp，也可用 java 等目标自测语法）
 scripts/test-cpp.sh  跑 tests/cases
 docs/            syntax.md（语言规格）、runtime.md（实现说明）、embedding.md（嵌入指南）
-examples/        hello.sig、qq.ohd
+examples/        hello.sig、qq.sigh
 ```
 
 ## 快速开始
 
 ```bash
-# 1) 生成 C++ 解析器到 src-cpp/parser
-scripts/gen.sh cpp src-cpp/parser
+# 1) 生成 C++ 解析器到 src/parser
+scripts/gen.sh cpp src/parser
 
 # 2) 构建（需要 antlr4-runtime + cmake + 支持 C++23 的编译器）
-cmake -S src-cpp -B build-cpp -DCMAKE_BUILD_TYPE=Release
-cmake --build build-cpp -j8
+cmake -S src -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j8
 
 # 3) 运行（脚本名之后是运行参数，传给 when @main(args)）
-./build-cpp/sigil-cpp examples/hello.sig
-./build-cpp/sigil-cpp examples/hello.sig alpha beta
+./build/sigil-cpp examples/hello.sig
+./build/sigil-cpp examples/hello.sig alpha beta
 
 # 4) 测试
 scripts/test-cpp.sh
@@ -70,7 +70,7 @@ let helper = fun (x) { x * 2 };   # 声明照常执行，main 里可以直接用
 ```
 
 ```bash
-./build-cpp/sigil-cpp app.sig alpha beta   # → entry, args=["alpha", "beta"]
+./build/sigil-cpp app.sig alpha beta   # → entry, args=["alpha", "beta"]
 ```
 
 ## 对象模型

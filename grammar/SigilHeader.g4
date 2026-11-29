@@ -1,7 +1,7 @@
 // 头文件语言：一门**独立的小语言**，与主语言（SigilCore + SigilLexer）完全隔离——
 // 自己的词法、自己的 parser、自己的入口，不 import 任何主语言规则，主语言也不 import 它。
 //
-// 两者唯一的联系在主语言那边：脚本头部的 `include 'qq.ohd';` 是主语言的语句，
+// 两者唯一的联系在主语言那边：脚本头部的 `include 'qq.sigh';` 是主语言的语句，
 // 解释器读到它再用本语言的 parser 去解析那个文件。
 //
 // 语法（一个文件只有两样东西）：
@@ -20,7 +20,7 @@
 //   · 文档注释 ''' ... '''
 // `#` 在本语言里只用于命名空间声明，不再兼作注释。
 grammar SigilHeader;
-options { language = TypeScript; }
+options { language = Cpp; }
 
 // —— 语法 ——
 header : namespaceDecl declaration* EOF ;

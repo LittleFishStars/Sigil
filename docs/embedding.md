@@ -40,7 +40,7 @@ V result = vm.run(source, "script.sig");   // 程序值 = 末尾裸表达式
 
 | 能力 | 谁负责 |
 | --- | --- |
-| 语法、对象模型、控制流、异常 | 语言（`src-cpp`） |
+| 语法、对象模型、控制流、异常 | 语言（`src`） |
 | `@导出` 的具体实现、事件派发、超时/步数策略 | 宿主 |
 | 错误呈现（日志/回消息） | 宿主（读 `SigilThrow::kind`） |
 | 资源限制 | 宿主包一层：总步数已有 `maxSteps_`，其余靠宿主兜底 |
@@ -48,9 +48,9 @@ V result = vm.run(source, "script.sig");   // 程序值 = 末尾裸表达式
 ## 构建集成
 
 ```bash
-scripts/gen.sh cpp src-cpp/parser     # 生成解析器（需要 ANTLR jar，缓存于 ~/.local/share/antlr）
-cmake -S src-cpp -B build-cpp -DCMAKE_BUILD_TYPE=Release
-cmake --build build-cpp -j8
+scripts/gen.sh cpp src/parser     # 生成 C++ 解析器（jar 缓存在 ~/.local/share/antlr）
+cmake -S src -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j8
 ```
 
-产物是单个可执行文件 `build-cpp/sigil-cpp`，只依赖 `libantlr4-runtime`。
+产物是单个可执行文件 `build/sigil-cpp`，只依赖 `libantlr4-runtime`。

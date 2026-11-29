@@ -1,5 +1,5 @@
 parser grammar SigilCore;
-options { language = TypeScript; tokenVocab = SigilLexer; }
+options { language = Cpp; tokenVocab = SigilLexer; }
 
 // 组合 parser：本文件只放入口规则，其余按主题分片。规则跨文件按名字解析，import 顺序不影响语义。
 import SigilCommonParser, SigilDataParser, SigilDeclParser, SigilControlParser, SigilExprParser;

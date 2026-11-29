@@ -1,8 +1,7 @@
 # 生成的解析器（scripts/gen.sh）
 gen/
-src-cpp/parser/
+src/parser/
 # 构建产物
-build-cpp/
 build/
 .antlr/
 *.o

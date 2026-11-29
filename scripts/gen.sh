@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 生成 Sigil 解析器
-#   scripts/gen.sh               → gen/typescript（默认）
-#   scripts/gen.sh java          → gen/java
-#   scripts/gen.sh typescript src/parser → 指定输出目录（构建时用）
+#   scripts/gen.sh                       → gen/cpp（默认，C++ 实现）
+#   scripts/gen.sh java                  → gen/java（用 Java 目标自测语法）
+#   scripts/gen.sh cpp src/parser        → 指定输出目录（构建时用）
 #   scripts/gen.sh --print-jar    → 只打印 ANTLR jar 路径（给 javac/java 用）
 set -euo pipefail
 
@@ -18,11 +18,11 @@ ensure_jar() {
 		"https://repo1.maven.org/maven2/org/antlr/antlr4/${VERSION}/antlr4-${VERSION}-complete.jar"
 }
 
-case "${1:-typescript}" in
+case "${1:-cpp}" in
 	--print-jar) ensure_jar; echo "$JAR"; exit 0 ;;
 esac
 
-TARGET="${1:-typescript}"
+TARGET="${1:-cpp}"
 OUT="${2:-$ROOT/gen/$TARGET}"
 WORK="$ROOT/.gen-src"
 
@@ -31,7 +31,7 @@ rm -rf "$WORK" "$OUT"
 mkdir -p "$WORK" "$OUT"
 cp "$ROOT"/grammar/*.g4 "$WORK"/
 
-# grammar 里默认目标写的是 TypeScript；要别的目标就改副本，源头保持干净。
+# grammar 里默认目标写的是 Cpp；换目标时只改副本，源头保持干净。
 # 注意 ANTLR 的目标名是大小写敏感的（Java / Python3 / Cpp …），命令行里允许小写简写。
 case "$TARGET" in
 	typescript) LANG_NAME=TypeScript ;;
@@ -45,8 +45,8 @@ case "$TARGET" in
 	swift)      LANG_NAME=Swift ;;
 	*)          LANG_NAME="$TARGET" ;;
 esac
-if [ "$LANG_NAME" != "TypeScript" ]; then
-	sed -i "s/language = TypeScript/language = $LANG_NAME/" "$WORK"/*.g4
+if [ "$LANG_NAME" != "Cpp" ]; then
+	sed -i "s/language = Cpp/language = $LANG_NAME/" "$WORK"/*.g4
 fi
 
 gen() { # $1 = grammar 文件名，$2 = 额外 ANTLR 参数

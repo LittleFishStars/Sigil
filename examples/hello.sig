@@ -2,7 +2,7 @@
 :note 这份文件用来做语法冒烟测试，能被 ParseMain 直接解析
 ###
 
-include 'qq.ohd';
+include 'qq.sigh';
 
 # 一切皆表达式：if 取值、块取值
 let score = 82;

@@ -2,8 +2,8 @@
 # 跑 tests/cases/*.sig，对比同名 .out 期望输出
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BIN="${BIN:-$ROOT/build-cpp/sigil-cpp}"
-[ -x "$BIN" ] || { echo "先构建：cmake -S src-cpp -B build-cpp && cmake --build build-cpp -j8" >&2; exit 2; }
+BIN="${BIN:-$ROOT/build/sigil-cpp}"
+[ -x "$BIN" ] || { echo "先构建：cmake -S src -B build && cmake --build build -j8" >&2; exit 2; }
 fail=0
 for f in "$ROOT"/tests/cases/*.sig; do
 	base="${f%.sig}"
