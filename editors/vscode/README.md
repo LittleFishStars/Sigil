@@ -38,13 +38,16 @@ npm run compile        # 编译 src/extension.ts → out/
 node scripts/check-grammar.js   # 用真实分词器校验语法高亮
 ```
 
-高亮配色由当前主题决定（变量名一般与正文同色，属正常）；想单独给变量上色可以在 `settings.json` 里加：
+插件通过 `contributes.configurationDefaults` 内置了一套配色（变量/形参 浅蓝、类型与基类 青绿、
+普通函数调用 黄、`@导出` 亮蓝加粗、魔法名 紫斜体、`<标签>` 金、文档注释 tag 青斜体），**用户设置优先**，
+想改直接覆盖：
 
 ```json
 "editor.tokenColorCustomizations": {
   "textMateRules": [
     { "scope": "variable.other.sigil", "settings": { "foreground": "#9CDCFE" } },
-    { "scope": "variable.parameter.sigil", "settings": { "foreground": "#9CDCFE" } }
+    { "scope": "variable.parameter.sigil", "settings": { "foreground": "#9CDCFE" } },
+    { "scope": "entity.name.function.export.sigil", "settings": { "foreground": "#4FC1FF" } }
   ]
 }
 ```

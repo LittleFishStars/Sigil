@@ -22,6 +22,9 @@
       "include": "#parameters"
     },
     {
+      "include": "#triggerParams"
+    },
+    {
       "include": "#bases"
     },
     {
@@ -52,7 +55,7 @@
           "end": "###|$",
           "patterns": [
             {
-              "name": "storage.type.class.tag.sigil",
+              "name": "comment.block.documentation.tag.sigil",
               "match": ":(brief|param|return|throws|example|note|see|author|since|todo|type|deprecated)\\b"
             }
           ]
@@ -315,6 +318,24 @@
         {
           "name": "entity.other.inherited-class.sigil",
           "match": "[A-Za-z_][A-Za-z0-9_.]*"
+        }
+      ]
+    },
+    "triggerParams": {
+      "begin": "\\b(when)\\s*@[A-Za-z_][A-Za-z0-9_.]*\\s*\\(",
+      "end": "\\)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.sigil"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#types"
+        },
+        {
+          "name": "variable.parameter.sigil",
+          "match": "[A-Za-z_][A-Za-z0-9_]*"
         }
       ]
     }
