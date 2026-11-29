@@ -3,16 +3,45 @@
   "name": "Sigil",
   "scopeName": "source.sigil",
   "patterns": [
-    { "include": "#comments" },
-    { "include": "#strings" },
-    { "include": "#magic" },
-    { "include": "#exports" },
-    { "include": "#labels" },
-    { "include": "#numbers" },
-    { "include": "#keywords" },
-    { "include": "#declarations" },
-    { "include": "#operators" },
-    { "include": "#constants" }
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#magic"
+    },
+    {
+      "include": "#exports"
+    },
+    {
+      "include": "#labels"
+    },
+    {
+      "include": "#parameters"
+    },
+    {
+      "include": "#bases"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#declarations"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#constants"
+    }
   ],
   "repository": {
     "comments": {
@@ -22,11 +51,21 @@
           "begin": "###",
           "end": "###|$",
           "patterns": [
-            { "name": "storage.type.class.tag.sigil", "match": ":(brief|param|return|throws|example|note|see|author|since|todo|type|deprecated)\\b" }
+            {
+              "name": "storage.type.class.tag.sigil",
+              "match": ":(brief|param|return|throws|example|note|see|author|since|todo|type|deprecated)\\b"
+            }
           ]
         },
-        { "name": "comment.block.sigil", "begin": "##", "end": "##|$" },
-        { "name": "comment.line.number-sign.sigil", "match": "#.*$" }
+        {
+          "name": "comment.block.sigil",
+          "begin": "##",
+          "end": "##|$"
+        },
+        {
+          "name": "comment.line.number-sign.sigil",
+          "match": "#.*$"
+        }
       ]
     },
     "strings": {
@@ -35,10 +74,18 @@
           "name": "string.quoted.raw.sigil",
           "match": "([rf]{1,2})(?:'([^'\\\\]*(?:\\\\.[^'\\\\]*)*)'|\"([^\"\\\\]*(?:\\\\.[^\"\\\\]*)*)\"|`([^`]*)`)",
           "captures": {
-            "1": { "name": "storage.modifier.sigil" },
-            "2": { "name": "string.quoted.single.sigil" },
-            "3": { "name": "string.quoted.double.sigil" },
-            "4": { "name": "string.quoted.backtick.sigil" }
+            "1": {
+              "name": "storage.modifier.sigil"
+            },
+            "2": {
+              "name": "string.quoted.single.sigil"
+            },
+            "3": {
+              "name": "string.quoted.double.sigil"
+            },
+            "4": {
+              "name": "string.quoted.backtick.sigil"
+            }
           }
         },
         {
@@ -46,8 +93,14 @@
           "begin": "'",
           "end": "'",
           "patterns": [
-            { "name": "constant.character.escape.sigil", "match": "\\\\." },
-            { "name": "meta.interpolation.sigil", "match": "\\$\\{[^}]*\\}" }
+            {
+              "name": "constant.character.escape.sigil",
+              "match": "\\\\."
+            },
+            {
+              "name": "meta.interpolation.sigil",
+              "match": "\\$\\{[^}]*\\}"
+            }
           ]
         },
         {
@@ -55,15 +108,26 @@
           "begin": "\"",
           "end": "\"",
           "patterns": [
-            { "name": "constant.character.escape.sigil", "match": "\\\\." },
-            { "name": "meta.interpolation.sigil", "match": "\\$\\{[^}]*\\}" }
+            {
+              "name": "constant.character.escape.sigil",
+              "match": "\\\\."
+            },
+            {
+              "name": "meta.interpolation.sigil",
+              "match": "\\$\\{[^}]*\\}"
+            }
           ]
         },
         {
           "name": "string.quoted.backtick.sigil",
           "begin": "`",
           "end": "`",
-          "patterns": [{ "name": "constant.character.escape.sigil", "match": "\\\\." }]
+          "patterns": [
+            {
+              "name": "constant.character.escape.sigil",
+              "match": "\\\\."
+            }
+          ]
         }
       ]
     },
@@ -80,25 +144,50 @@
         {
           "match": "(@)([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)",
           "captures": {
-            "1": { "name": "punctuation.definition.annotation.sigil" },
-            "2": { "name": "entity.name.function.export.sigil" }
+            "1": {
+              "name": "punctuation.definition.annotation.sigil"
+            },
+            "2": {
+              "name": "entity.name.function.export.sigil"
+            }
           }
         }
       ]
     },
     "labels": {
       "patterns": [
-        { "name": "entity.name.label.sigil", "match": "<[A-Za-z_][A-Za-z0-9_]*>" },
-        { "name": "constant.numeric.label.sigil", "match": "<\\d+>" }
+        {
+          "name": "entity.name.label.sigil",
+          "match": "<[A-Za-z_][A-Za-z0-9_]*>"
+        },
+        {
+          "name": "constant.numeric.label.sigil",
+          "match": "<\\d+>"
+        }
       ]
     },
     "numbers": {
       "patterns": [
-        { "name": "constant.numeric.hex.sigil", "match": "0[xX][0-9a-fA-F]+" },
-        { "name": "constant.numeric.binary.sigil", "match": "0[bB][01]+" },
-        { "name": "constant.numeric.octal.sigil", "match": "0[oO][0-7]+" },
-        { "name": "constant.numeric.float.sigil", "match": "\\b\\d+\\.\\d+([eE][+-]?\\d+)?" },
-        { "name": "constant.numeric.integer.sigil", "match": "\\b\\d+([eE][+-]?\\d+)?" }
+        {
+          "name": "constant.numeric.hex.sigil",
+          "match": "0[xX][0-9a-fA-F]+"
+        },
+        {
+          "name": "constant.numeric.binary.sigil",
+          "match": "0[bB][01]+"
+        },
+        {
+          "name": "constant.numeric.octal.sigil",
+          "match": "0[oO][0-7]+"
+        },
+        {
+          "name": "constant.numeric.float.sigil",
+          "match": "\\b\\d+\\.\\d+([eE][+-]?\\d+)?"
+        },
+        {
+          "name": "constant.numeric.integer.sigil",
+          "match": "\\b\\d+([eE][+-]?\\d+)?"
+        }
       ]
     },
     "keywords": {
@@ -118,22 +207,34 @@
         {
           "match": "\\b(let|const)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
-            "1": { "name": "storage.type.sigil" },
-            "2": { "name": "variable.other.sigil" }
+            "1": {
+              "name": "storage.type.sigil"
+            },
+            "2": {
+              "name": "variable.other.sigil"
+            }
           }
         },
         {
           "match": "\\b(fun)\\s+([A-Za-z_][A-Za-z0-9_]*)?",
           "captures": {
-            "1": { "name": "storage.type.function.sigil" },
-            "2": { "name": "entity.name.function.sigil" }
+            "1": {
+              "name": "storage.type.function.sigil"
+            },
+            "2": {
+              "name": "entity.name.function.sigil"
+            }
           }
         },
         {
           "match": "\\b(class|enum|struct)\\s+([A-Za-z_][A-Za-z0-9_]*)?",
           "captures": {
-            "1": { "name": "storage.type.class.sigil" },
-            "2": { "name": "entity.name.type.class.sigil" }
+            "1": {
+              "name": "storage.type.class.sigil"
+            },
+            "2": {
+              "name": "entity.name.type.class.sigil"
+            }
           }
         },
         {
@@ -152,7 +253,69 @@
     },
     "constants": {
       "patterns": [
-        { "name": "constant.language.sigil", "match": "\\b(true|false|null)\\b" }
+        {
+          "name": "constant.language.sigil",
+          "match": "\\b(true|false|null)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "support.type.sigil",
+          "match": "(?<=:)\\s*(int|str|bool|null|any|list|dict|tuple|number)\\b"
+        },
+        {
+          "name": "support.type.class.sigil",
+          "match": "(?<=:)\\s*(?:[A-Z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)*)"
+        }
+      ]
+    },
+    "parameters": {
+      "begin": "\\b(fun)\\s*\\(",
+      "end": "\\)",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.function.sigil"
+        }
+      },
+      "name": "meta.function.parameters.sigil",
+      "patterns": [
+        {
+          "include": "#types"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#magic"
+        },
+        {
+          "name": "variable.parameter.rest.sigil",
+          "match": "\\*\\*?\\s*[A-Za-z_][A-Za-z0-9_]*"
+        },
+        {
+          "name": "variable.parameter.sigil",
+          "match": "[A-Za-z_][A-Za-z0-9_]*"
+        }
+      ]
+    },
+    "bases": {
+      "begin": "\\b(class)\\s*\\(",
+      "end": "\\)",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.class.sigil"
+        }
+      },
+      "patterns": [
+        {
+          "name": "entity.other.inherited-class.sigil",
+          "match": "[A-Za-z_][A-Za-z0-9_.]*"
+        }
       ]
     }
   }

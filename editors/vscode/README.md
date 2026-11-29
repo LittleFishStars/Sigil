@@ -8,6 +8,7 @@ Sigil（符印语）的编辑器支持：**语法高亮** + **智能补全** + *
 | --- | --- |
 | 语法高亮 | `.sig` 主语言、`.sigh` 头文件语言两套 TextMate 语法 |
 | 补全 | 关键字、37 个魔法名（`$add$` 等）、内置导出（`@print` `@main` …）、本文档定义的 `let/const/fun/class/enum/struct` 名字；`.sigh` 里额外补类型名 |
+| 精确 scope | 变量 `variable.other`、形参 `variable.parameter`、类型注解 `support.type`、基类 `entity.other.inherited-class`、调用名 `entity.name.function.call`、魔法名 `variable.language.magic` |
 | 悬停 | 关键字 / 魔法名 / 内置导出各一句说明 |
 | 片段 | `when` `main` `fun` `class` `enum` `struct` `for` `foreach` `try` `switch` |
 | 编辑辅助 | 注释 `#` / `## ##`、括号自动配对、`{}` 缩进、`###` 折叠 |
@@ -35,6 +36,17 @@ npm install && npm run compile
 npm install            # typescript + @types/vscode + vscode-textmate + vscode-oniguruma
 npm run compile        # 编译 src/extension.ts → out/
 node scripts/check-grammar.js   # 用真实分词器校验语法高亮
+```
+
+高亮配色由当前主题决定（变量名一般与正文同色，属正常）；想单独给变量上色可以在 `settings.json` 里加：
+
+```json
+"editor.tokenColorCustomizations": {
+  "textMateRules": [
+    { "scope": "variable.other.sigil", "settings": { "foreground": "#9CDCFE" } },
+    { "scope": "variable.parameter.sigil", "settings": { "foreground": "#9CDCFE" } }
+  ]
+}
 ```
 
 `scripts/check-grammar.js` 会加载两套 TextMate 语法，对 `examples/hello.sig` 与 `examples/qq.sigh`
