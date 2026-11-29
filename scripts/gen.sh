@@ -2,6 +2,7 @@
 # 生成 Sigil 解析器
 #   scripts/gen.sh               → gen/typescript（默认）
 #   scripts/gen.sh java          → gen/java
+#   scripts/gen.sh typescript src/parser → 指定输出目录（构建时用）
 #   scripts/gen.sh --print-jar    → 只打印 ANTLR jar 路径（给 javac/java 用）
 set -euo pipefail
 
@@ -22,7 +23,7 @@ case "${1:-typescript}" in
 esac
 
 TARGET="${1:-typescript}"
-OUT="$ROOT/gen/$TARGET"
+OUT="${2:-$ROOT/gen/$TARGET}"
 WORK="$ROOT/.gen-src"
 
 ensure_jar
@@ -48,15 +49,15 @@ if [ "$LANG_NAME" != "TypeScript" ]; then
 	sed -i "s/language = TypeScript/language = $LANG_NAME/" "$WORK"/*.g4
 fi
 
-gen() { # $1 = grammar 文件名
-	java -jar "$JAR" -o "$OUT" -lib "$WORK" "$WORK/$1"
+gen() { # $1 = grammar 文件名，$2 = 额外 ANTLR 参数
+	java -jar "$JAR" ${2:-} -o "$OUT" -lib "$WORK" "$WORK/$1"
 }
 
 # 顺序有讲究：先词法（产出 .tokens），再主语法（读 tokenVocab），最后独立的头文件语言。
 # .tokens 会落在 $OUT，而 parser 只在 -lib 目录找它，所以先拷回 $WORK。
 gen SigilLexer.g4
 cp "$OUT"/SigilLexer.tokens "$WORK"/
-gen SigilCore.g4
+gen SigilCore.g4 -visitor
 gen SigilHeader.g4
 
 rm -rf "$WORK"

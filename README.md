@@ -36,6 +36,15 @@ tools/      ParseMain.java（生成 Java 目标后的冒烟测试）
 ## 快速开始
 
 ```bash
+npm install                 # antlr4 运行时 + typescript
+npm run build               # 生成解析器（src/parser）并编译到 dist
+npm test                    # 12 组语义测试
+node dist/cli.js examples/hello.sig
+```
+
+## 快速开始（只跑语法）
+
+```bash
 # 生成解析器（默认 TypeScript，输出到 gen/typescript/）
 scripts/gen.sh
 # 生成 Java 目标（工具链自测用，输出到 gen/java/）

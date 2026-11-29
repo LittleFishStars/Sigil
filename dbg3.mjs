@@ -1,0 +1,10 @@
+import { CharStreams, CommonTokenStream } from "antlr4";
+import SigilCore from "./dist/parser/SigilCore.js";
+import SigilLexer from "./dist/parser/SigilLexer.js";
+const parser = new SigilCore(new CommonTokenStream(new SigilLexer(CharStreams.fromString("1 + 1;"))));
+parser.removeErrorListeners();
+const prog = parser.program();
+console.log("ruleNames[0..3]:", SigilCore.ruleNames.slice(0, 4));
+const st = prog.children[0];
+console.log("stmt ruleIndex:", st.ruleIndex, "name:", st.constructor.name);
+console.log("stmt children:", st.children.map(c => [c.constructor.name, c.ruleIndex]));
