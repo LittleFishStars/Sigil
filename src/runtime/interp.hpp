@@ -132,6 +132,9 @@ private:
 	V evalBlock(SigilCore::BlockContext *ctx, ScopeP outer);
 	/** 在当前作用域里执行块内容（不新建作用域，用于函数体） */
 	V evalBodyInCurrent(SigilCore::BlockContext *ctx);
+	/** f-string 插值求值 */
+	V evalFString(const std::string &body);
+	V evalInline(const std::string &src);
 	void installObjectBase();
 	void installBuiltins();
 	/** 顶层是否声明了 when @main(...) */

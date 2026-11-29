@@ -22,7 +22,7 @@ cd editors/vscode
 npm install
 npm run compile
 npx @vscode/vsce package --no-dependencies
-code --install-extension sigil-0.3.3.vsix
+code --install-extension sigil-0.3.4.vsix
 ```
 
 ```bash
@@ -58,6 +58,7 @@ npm install && npm run compile
 
 | 版本 | 内容 |
 | --- | --- |
+| 0.3.4 | f-string 插值部分单独着色（`{name}` 内按代码高亮） |
 | 0.3.3 | 魔法名改深紫 `#9C27B0` |
 | 0.3.2 | 字符串改翠绿 `#50C878` |
 | 0.3.1 | 字符串改暖橙，与变量区分；转义符与 `${}` 插值单独配色 |

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.4
+
+- f-string（`f'...'` / `rf'...'`）的 `{表达式}` 内部按代码着色：变量 `variable.other`、
+  数字/运算符照常，花括号本身用插值标点色；字符串本体仍是翠绿
+- 普通字符串里的 `{x}` 不插值、整段保持字符串色；`{{ }}` 为字面花括号
+- 新增 `string.quoted.{single,double}.fstring.sigil`、`meta.interpolation.sigil` 配色
+
+
 ## 0.3.3
 
 - 魔法名（`$add$` `$str$` 等）配色改为深紫 `#9C27B0`（原淡紫 `#C586C0`），仍为斜体

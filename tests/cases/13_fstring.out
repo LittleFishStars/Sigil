@@ -1,0 +1,5 @@
+你好，Sigil！
+3 + 3 = 6
+字面花括号 {ok}
+原样\n不插值 {name}
+// tests/cases/13_fstring.sig => Sigil-6

@@ -9,14 +9,14 @@ let score = 82;
 let label = if score > 60 { 'pass' } else { 'fail' };
 
 # 函数：类型注解、默认值、命名实参、两种不定长形参
-let greet = fun (name: str = '世界', *rest, **named) { '你好，' + name };
+let greet = fun (name: str = '世界', *rest, **named) { f'你好，{name}' };
 @print(greet('Sigil', 1, 2, lang: 'zh'));
 
 # 类 + 魔法名重载
 let Vec = class (Object) {
     let $add$ = fun (o) { Vec(x + o.x) };
     let $eq$  = fun (o) { x == o.x };
-    let $str$ = fun () { 'Vec(' + x + ')' };
+    let $str$ = fun () { f'Vec({x})' };
 };
 
 # 容器与解构

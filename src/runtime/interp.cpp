@@ -24,16 +24,27 @@ std::string unescape(const std::string &body) {
 	return out;
 }
 
-std::string stringLiteralValue(const std::string &raw) {
-	size_t start = 0;
-	while (start < raw.size() && (raw[start] == 'r' || raw[start] == 'f')) start++;
-	if (start >= raw.size()) return raw;
-	char quote = raw[start];
+struct StringLiteral {
+	std::string body;
+	bool raw = false;  // r 前缀：不处理转义
+	bool fmt = false;  // f 前缀：处理 {expr} 插值
+};
+
+StringLiteral parseStringLiteral(const std::string &raw) {
+	StringLiteral out;
+	size_t i = 0;
+	while (i < raw.size() && (raw[i] == 'r' || raw[i] == 'f')) {
+		if (raw[i] == 'r') out.raw = true;
+		else out.fmt = true;
+		i++;
+	}
+	if (i >= raw.size()) { out.body = raw; return out; }
+	const char quote = raw[i];
 	size_t end = raw.size();
-	if (end > start && raw[end - 1] == quote) end--;
-	std::string body = raw.substr(start + 1, end - start - 1);
-	bool rawMode = start > 0;
-	return rawMode ? body : unescape(body);
+	if (end > i && raw[end - 1] == quote) end--;
+	out.body = raw.substr(i + 1, end - i - 1);
+	if (!out.raw) out.body = unescape(out.body);
+	return out;
 }
 
 struct CollectingErrorListener : BaseErrorListener {
@@ -401,7 +412,46 @@ std::any Interp::visitNumberExpr(SigilCore::NumberExprContext *ctx) {
 	return V(vnum(std::stod(ctx->getText())));
 }
 std::any Interp::visitStringExpr(SigilCore::StringExprContext *ctx) {
-	return V(vstr(stringLiteralValue(ctx->getText())));
+	const auto lit = parseStringLiteral(ctx->getText());
+	if (lit.fmt) return V(evalFString(lit.body));
+	return V(vstr(lit.body));
+}
+
+/* f-string：{expr} 求值后拼进结果，{{ }} 是字面花括号 */
+V Interp::evalFString(const std::string &body) {
+	std::string out;
+	size_t i = 0;
+	while (i < body.size()) {
+		if (body[i] == '{' && i + 1 < body.size() && body[i + 1] == '{') { out += '{'; i += 2; continue; }
+		if (body[i] == '}' && i + 1 < body.size() && body[i + 1] == '}') { out += '}'; i += 2; continue; }
+		if (body[i] == '{') {
+			size_t end = body.find('}', i + 1);
+			if (end == std::string::npos) { out += body[i++]; continue; }
+			const std::string src = body.substr(i + 1, end - i - 1);
+			V v = evalInline(src);
+			out += v->str();
+			i = end + 1;
+			continue;
+		}
+		out += body[i++];
+	}
+	return vstr(out);
+}
+
+/* 在当前位置把一小段源码当表达式求值（用于 f-string 插值）。
+ * 解析树同样挂到解释器上，避免闭包捕获后悬垂。 */
+V Interp::evalInline(const std::string &src) {
+	inputs_.push_back(std::make_unique<antlr4::ANTLRInputStream>(src));
+	auto &input = *inputs_.back();
+	lexers_.push_back(std::make_unique<SigilLexer>(&input));
+	auto &lexer = *lexers_.back();
+	lexer.removeErrorListeners();
+	streams_.push_back(std::make_unique<antlr4::CommonTokenStream>(&lexer));
+	auto &tokens = *streams_.back();
+	parsers_.push_back(std::make_unique<SigilCore>(&tokens));
+	auto &parser = *parsers_.back();
+	parser.removeErrorListeners();
+	return eval(parser.program());
 }
 std::any Interp::visitBoolExpr(SigilCore::BoolExprContext *ctx) { return V(vbool(ctx->getText() == "true")); }
 std::any Interp::visitNullExpr(SigilCore::NullExprContext *) { return V(vnull()); }

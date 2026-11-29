@@ -7,6 +7,9 @@
       "include": "#comments"
     },
     {
+      "include": "#fstrings"
+    },
+    {
       "include": "#strings"
     },
     {
@@ -383,6 +386,87 @@
         {
           "name": "variable.other.sigil",
           "match": "[A-Za-z_][A-Za-z0-9_]*"
+        }
+      ]
+    },
+    "fstrings": {
+      "patterns": [
+        {
+          "name": "string.quoted.single.fstring.sigil",
+          "begin": "\\b(rf|fr|f)(')",
+          "end": "'",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.modifier.sigil"
+            },
+            "2": {
+              "name": "punctuation.definition.string.begin.sigil"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#fstringBody"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.double.fstring.sigil",
+          "begin": "\\b(rf|fr|f)(\")",
+          "end": "\"",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.modifier.sigil"
+            },
+            "2": {
+              "name": "punctuation.definition.string.begin.sigil"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#fstringBody"
+            }
+          ]
+        }
+      ]
+    },
+    "fstringBody": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.sigil",
+          "match": "\\{\\{|\\}\\}"
+        },
+        {
+          "name": "meta.interpolation.sigil",
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.interpolation.sigil"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.interpolation.sigil"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#strings"
+            },
+            {
+              "include": "#numbers"
+            },
+            {
+              "include": "#operators"
+            },
+            {
+              "include": "#variables"
+            }
+          ]
+        },
+        {
+          "name": "constant.character.escape.sigil",
+          "match": "\\\\."
         }
       ]
     }
