@@ -21,13 +21,28 @@ cd editors/vscode
 npm install
 npm run compile
 npx @vscode/vsce package --no-dependencies
-code --install-extension sigil-0.1.0.vsix
+code --install-extension sigil-0.2.0.vsix
 ```
 
 ```bash
 # 方式二：开发模式（按 F5 打开扩展宿主，Open Folder 选本目录）
 cd editors/vscode
 npm install && npm run compile
+```
+
+## 版本与发布
+
+每次改动都递增 `package.json` 的 `version` 并重新打包（`CHANGELOG.md` 记录对应条目）：
+
+| 版本 | 内容 |
+| --- | --- |
+| 0.2.0 | 高亮修复一批：规则优先级、类型/形参/基类、内置配色、具名实参、`@名字` 触发器、`$`/`@` 暗化 |
+| 0.1.0 | 首版：语法高亮 + 补全 + 悬停 + 片段 |
+
+```bash
+npm version patch        # 或 minor / major
+npm run compile
+npx @vscode/vsce package --no-dependencies
 ```
 
 ## 开发
