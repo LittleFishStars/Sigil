@@ -33,4 +33,4 @@ constExpression : KEY_CONST varList '=' expr (',' expr)* ;				// 常量声明，
 
 funcExpression : labelPrefix? KEY_FUN argList ( ':' typeRef )? block ;	// 函数表达式
 
-classExpression : KEY_CLASS '(' typeRef (',' typeRef)* ')' block ;		// 类表达式
+classExpression : KEY_CLASS '(' (typeRef ',')* typeRef? ')' block ;		// 类表达式

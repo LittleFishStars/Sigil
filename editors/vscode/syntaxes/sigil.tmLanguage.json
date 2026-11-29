@@ -16,7 +16,13 @@
       "include": "#exports"
     },
     {
+      "include": "#punctuation"
+    },
+    {
       "include": "#labels"
+    },
+    {
+      "include": "#namedArgs"
     },
     {
       "include": "#parameters"
@@ -44,6 +50,9 @@
     },
     {
       "include": "#constants"
+    },
+    {
+      "include": "#variables"
     }
   ],
   "repository": {
@@ -335,6 +344,38 @@
         },
         {
           "name": "variable.parameter.sigil",
+          "match": "[A-Za-z_][A-Za-z0-9_]*"
+        }
+      ]
+    },
+    "namedArgs": {
+      "patterns": [
+        {
+          "match": "([\\(,\\{]\\s*)([A-Za-z_][A-Za-z0-9_]*)(\\s*:)",
+          "captures": {
+            "2": {
+              "name": "variable.parameter.named.sigil"
+            }
+          }
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.definition.literal.sigil",
+          "match": "\\$(?=\\[|\\{|\\()"
+        },
+        {
+          "name": "punctuation.definition.annotation.sigil",
+          "match": "@"
+        }
+      ]
+    },
+    "variables": {
+      "patterns": [
+        {
+          "name": "variable.other.sigil",
           "match": "[A-Za-z_][A-Za-z0-9_]*"
         }
       ]

@@ -38,15 +38,17 @@ npm run compile        # 编译 src/extension.ts → out/
 node scripts/check-grammar.js   # 用真实分词器校验语法高亮
 ```
 
-插件通过 `contributes.configurationDefaults` 内置了一套配色（变量/形参 浅蓝、类型与基类 青绿、
-普通函数调用 黄、`@导出` 亮蓝加粗、魔法名 紫斜体、`<标签>` 金、文档注释 tag 青斜体），**用户设置优先**，
-想改直接覆盖：
+插件通过 `contributes.configurationDefaults` 内置了一套配色（变量 浅蓝、**形参/具名实参 浅绿**、类型与基类 青绿、
+普通函数调用 黄、`@导出` 亮蓝加粗、魔法名 紫斜体、`<标签>` 金、文档注释 tag 青斜体、
+`$`/`@` 符号本身 暗灰），**用户设置优先**，想改直接覆盖：
 
 ```json
 "editor.tokenColorCustomizations": {
   "textMateRules": [
     { "scope": "variable.other.sigil", "settings": { "foreground": "#9CDCFE" } },
-    { "scope": "variable.parameter.sigil", "settings": { "foreground": "#9CDCFE" } },
+    { "scope": "variable.parameter.sigil", "settings": { "foreground": "#B5CEA8" } },
+    { "scope": "variable.parameter.named.sigil", "settings": { "foreground": "#B5CEA8" } },
+    { "scope": "punctuation.definition.literal.sigil", "settings": { "foreground": "#6E7681" } },
     { "scope": "entity.name.function.export.sigil", "settings": { "foreground": "#4FC1FF" } }
   ]
 }

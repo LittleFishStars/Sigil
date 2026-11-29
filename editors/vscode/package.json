@@ -84,14 +84,13 @@
           {
             "scope": "variable.parameter.sigil",
             "settings": {
-              "foreground": "#9CDCFE"
+              "foreground": "#B5CEA8"
             }
           },
           {
             "scope": "variable.parameter.rest.sigil",
             "settings": {
-              "foreground": "#9CDCFE",
-              "fontStyle": "italic"
+              "foreground": "#B5CEA8"
             }
           },
           {
@@ -172,6 +171,24 @@
             "scope": "storage.type.class.sigil",
             "settings": {
               "foreground": "#C586C0"
+            }
+          },
+          {
+            "scope": "variable.parameter.named.sigil",
+            "settings": {
+              "foreground": "#B5CEA8"
+            }
+          },
+          {
+            "scope": "punctuation.definition.literal.sigil",
+            "settings": {
+              "foreground": "#6E7681"
+            }
+          },
+          {
+            "scope": "punctuation.definition.annotation.sigil",
+            "settings": {
+              "foreground": "#808080"
             }
           }
         ]
