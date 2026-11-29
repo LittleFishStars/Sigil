@@ -31,6 +31,6 @@ letExpression : KEY_LET varList ( '=' expr (',' expr)* )? ;				// 变量声明�
 
 constExpression : KEY_CONST varList '=' expr (',' expr)* ;				// 常量声明，必须初始化
 
-funcExpression : labelPrefix? KEY_FUN argList ( ':' typeRef )? block ;				// 函数表达式
+funcExpression : labelPrefix? KEY_FUN argList ( ':' typeRef )? block ;	// 函数表达式
 
-classExpression : KEY_CLASS argList ( ':' typeRef (',' typeRef)* )? block ;	// 类表达式
+classExpression : KEY_CLASS '(' typeRef (',' typeRef)* ')' block ;		// 类表达式

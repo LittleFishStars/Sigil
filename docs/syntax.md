@@ -130,7 +130,8 @@ let p = (k: 1);                       # 键值对类型
 | `$(a)` / `$(a, b, c)` / `$()` | `tuple` | 元组，**含一元组与空元组** |
 | `(k: v)` | `pair` | 键值对类型（不带 `$`） |
 | `(x)` | `paren` | 括号分组 |
-| `f(a, b)` / `fun (x, y)` / `class (A)` | `argList` | 实参/形参/父类，0..n |
+| `f(a, b)` / `fun (x, y)` | `argList` | 实参 / 形参，0..n |
+| `class (A, B)` | `typeRef (',' typeRef)*` | 基类列表（至少一个，可点分），支持多继承 |
 
 `a[0]`、`a[1:2]` 仍是下标与切片（没有 `$`）。
 
@@ -217,7 +218,7 @@ f(1, b: 5, extra: 1);     # 多出来的命名实参进 named
 `$名字$` 这种两侧带 `$` 的形式是**魔法名**，用来绑定运算符和内建协议，相当于 Python 的 `__add__` / `__str__`：
 
 ```
-let Vec = class (A) {
+let Vec = class (Object) {
     let $add$ = fun (o) { Vec(x + o); };       # a + b
     let $sub$ = fun (o) { Vec(x - o); };       # a - b
     let $eq$  = fun (o) { x == o.x; };         # a == b
@@ -502,7 +503,7 @@ let a2, b2 = $[1, 2];
 let adder = fun (x: int, y: int = 0, *rest, **named) { x + y; };
 let s0 = adder(1, y: 2);
 when @message(from, text) { @reply(text); };
-let Vec = class (A) { let $add$ = fun (o) { 1; }; let $str$ = fun () { 'v'; }; };
+let Vec = class (Object) { let $add$ = fun (o) { 1; }; let $str$ = fun () { 'v'; }; };
 let Color = enum { Red, Green = 3 };
 let Point = struct { x: int; y: int; };
 let pt = Point[ x -> 1, y -> 2 ];

@@ -238,6 +238,25 @@ V Interp::callTrigger(const std::string &name, const std::vector<V> &args) {
 }
 
 /* ───────────── 作用域工具 ───────────── */
+/* 名字解析：先整体查，再按点分逐段取属性（用于 qq.Message 这类基类名） */
+V Interp::lookupPath(const std::string &path) {
+	if (auto *slot = scope_->find(path)) return slot->first;
+	auto pos = path.find('.');
+	if (pos == std::string::npos) return lookup(path);
+	V cur = lookup(path.substr(0, pos));
+	size_t start = pos + 1;
+	while (start <= path.size()) {
+		auto next = path.find('.', start);
+		const std::string part = path.substr(start, next == std::string::npos ? std::string::npos : next - start);
+		V member = cur->getAttr(part);
+		if (!member) throw SigilThrow{vnull(), ErrKind::Runtime, "没有成员 " + part};
+		cur = member;
+		if (next == std::string::npos) break;
+		start = next + 1;
+	}
+	return cur;
+}
+
 V Interp::lookup(const std::string &name) {
 	auto *slot = scope_->find(name);
 	if (slot) return slot->first;
@@ -525,12 +544,18 @@ std::any Interp::visitClassExpr(SigilCore::ClassExprContext *ctx) { return V(mak
 V Interp::makeClass(SigilCore::ClassExpressionContext *ctx) {
 	auto cls = std::make_shared<ClassV>();
 	cls->name = "class";
-	if (auto *args = ctx->argList())
-		if (auto *reqs = args->argReqs())
-			for (auto *rp : reqs->requiredParam()) {
-				V base = lookup(rp->var()->name()->getText());
-				if (auto b = std::dynamic_pointer_cast<ClassV>(base)) cls->bases.push_back(b);
-			}
+	/* 新语法：class (基类1, 基类2, ...) —— 括号里是基类列表（typeRef，可点分） */
+	for (auto *tr : ctx->typeRef()) {
+		V base;
+		try {
+			base = lookupPath(tr->getText());
+		} catch (const SigilThrow &) {
+			throw SigilThrow{vnull(), ErrKind::Type, "基类 " + tr->getText() + " 未定义"};
+		}
+		auto b = std::dynamic_pointer_cast<ClassV>(base);
+		if (!b) throw SigilThrow{vnull(), ErrKind::Type, "基类 " + tr->getText() + " 不是类"};
+		cls->bases.push_back(b);
+	}
 	if (cls->bases.empty()) cls->bases.push_back(objectClass_);
 	auto local = std::make_shared<Scope>(scope_);
 	ScopeP saved = scope_;

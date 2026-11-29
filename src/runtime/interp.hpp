@@ -155,6 +155,7 @@ private:
 	V callFunc(const std::shared_ptr<FuncV> &fn, const std::vector<V> &args,
 	           const std::map<std::string, V> &named, V self);
 	V lookup(const std::string &name);
+	V lookupPath(const std::string &path);
 	void assignTo(antlr4::tree::ParseTree *target, V value);
 	void bindParams(Scope &local, const ParamSpec &spec, const std::vector<V> &args,
 	                const std::map<std::string, V> &named);
