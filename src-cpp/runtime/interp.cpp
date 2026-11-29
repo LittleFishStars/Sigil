@@ -1,0 +1,899 @@
+#include "interp.hpp"
+#include "SigilCore.h"
+#include "SigilLexer.h"
+#include "antlr4-runtime.h"
+#include <fstream>
+#include <sstream>
+#include <stdexcept>
+
+using namespace antlr4;
+
+namespace sigil {
+
+namespace {
+std::string text(tree::ParseTree *t) { return t ? t->getText() : std::string(); }
+
+std::string unescape(const std::string &body) {
+	std::string out;
+	for (size_t i = 0; i < body.size(); i++) {
+		if (body[i] == '\\' && i + 1 < body.size()) {
+			char c = body[++i];
+			out += c == 'n' ? '\n' : c == 't' ? '\t' : c;
+		} else out += body[i];
+	}
+	return out;
+}
+
+std::string stringLiteralValue(const std::string &raw) {
+	size_t start = 0;
+	while (start < raw.size() && (raw[start] == 'r' || raw[start] == 'f')) start++;
+	if (start >= raw.size()) return raw;
+	char quote = raw[start];
+	size_t end = raw.size();
+	if (end > start && raw[end - 1] == quote) end--;
+	std::string body = raw.substr(start + 1, end - start - 1);
+	bool rawMode = start > 0;
+	return rawMode ? body : unescape(body);
+}
+
+struct CollectingErrorListener : BaseErrorListener {
+	std::vector<std::string> errors;
+	void syntaxError(Recognizer *, Token *, size_t line, size_t col, const std::string &msg,
+	                 RecognitionException *) {
+		std::ostringstream os;
+		os << line << ":" << col << " " << msg;
+		errors.push_back(os.str());
+	}
+};
+} // namespace
+
+Interp::Interp(std::shared_ptr<Host> host) : host_(std::move(host)) {
+	globals_ = std::make_shared<Scope>();
+	scope_ = globals_;
+	installObjectBase();
+}
+
+/* 内建根类 Object：实现全部魔法名的默认行为，其它类都继承它。
+ * 默认语义参考 Python：$str$ 给类名、$eq$ 比身份、$bool$ 恒真，
+ * 其余运算符一律抛「不支持」，子类按需覆盖。 */
+void Interp::installObjectBase() {
+	objectClass_ = std::make_shared<ClassV>();
+	objectClass_->name = "Object";
+
+	auto define = [&](const std::string &name, std::function<V(const std::vector<V> &, V)> impl) {
+		objectClass_->fields[name] = vfunc({}, name, true,
+			[impl](const std::vector<V> &args, const std::map<std::string, V> &, V self) {
+				return impl(args, self);
+			});
+	};
+
+	// 有默认实现的内建协议
+	define("$str$", [](const std::vector<V> &, V self) {
+		return vstr("<" + self->typeName() + " 实例>");
+	});
+	define("$bool$", [](const std::vector<V> &, V) { return vbool(true); });
+	define("$eq$", [](const std::vector<V> &args, V self) {
+		return vbool(!args.empty() && args[0] == self);
+	});
+	define("$ne$", [](const std::vector<V> &args, V self) {
+		return vbool(args.empty() || args[0] != self);
+	});
+	define("$hash$", [](const std::vector<V> &, V self) {
+		return vnum((double)(uintptr_t)self.get());
+	});
+	define("$init$", [](const std::vector<V> &, V) { return vnull(); }); // 默认构造什么都不做
+
+	// 其余魔法名：默认不支持，子类覆盖即可
+	static const char *unsupported[] = {
+		"$add$", "$sub$", "$mul$", "$div$", "$idiv$", "$mod$", "$pmod$", "$pow$",
+		"$band$", "$bor$", "$bxor$", "$bnot$", "$shl$", "$shr$", "$ushr$",
+		"$neg$", "$not$", "$and$", "$or$",
+		"$lt$", "$le$", "$gt$", "$ge$", "$seq$",
+		"$contains$", "$getitem$", "$setitem$", "$len$", "$call$",
+		"$iter$", "$next$",
+	};
+	for (auto *name : unsupported) {
+		const std::string n = name;
+		define(n, [n](const std::vector<V> &, V self) -> V {
+			throw SigilThrow{vnull(), ErrKind::Type, self->typeName() + " 不支持 " + n};
+		});
+	}
+
+	globals_->declare("Object", objectClass_, true);
+}
+
+V Interp::eval(tree::ParseTree *t) {
+	if (!t) return vnull();
+	if (++steps_ > maxSteps_) throw SigilThrow{vnull(), ErrKind::Runtime, "步数超限"};
+	try {
+		std::any r = visit(t);
+		if (!r.has_value()) return vnull();
+		return std::any_cast<V>(r);
+	} catch (const std::bad_any_cast &) {
+		return vnull();
+	}
+}
+
+V Interp::run(const std::string &source, const std::string &filename) {
+	inputs_.push_back(std::make_unique<ANTLRInputStream>(source));
+	auto &input = *inputs_.back();
+	lexers_.push_back(std::make_unique<SigilLexer>(&input));
+	auto &lexer = *lexers_.back();
+	CollectingErrorListener lexErr;
+	lexer.removeErrorListeners();
+	lexer.addErrorListener(&lexErr);
+	streams_.push_back(std::make_unique<CommonTokenStream>(&lexer));
+	auto &tokens = *streams_.back();
+	parsers_.push_back(std::make_unique<SigilCore>(&tokens));
+	auto &parser = *parsers_.back();
+	CollectingErrorListener parseErr;
+	parser.removeErrorListeners();
+	parser.addErrorListener(&parseErr);
+	auto *program = parser.program();
+	if (!lexErr.errors.empty() || !parseErr.errors.empty()) {
+		std::string msg = filename + ": " + (lexErr.errors.empty() ? parseErr.errors[0] : lexErr.errors[0]);
+		throw SigilThrow{vstr(msg), ErrKind::Syntax, msg};
+	}
+	return eval(program);
+}
+
+/* ───────────── 作用域工具 ───────────── */
+V Interp::lookup(const std::string &name) {
+	auto *slot = scope_->find(name);
+	if (slot) return slot->first;
+	auto *self = scope_->find("self");
+	if (self) {
+		V v = self->first->getAttr(name);
+		if (v) return v;
+	}
+	throw SigilThrow{vnull(), ErrKind::Runtime, "未定义的变量 " + name};
+}
+
+void Interp::bindParams(Scope &local, const ParamSpec &spec, const std::vector<V> &args,
+                        const std::map<std::string, V> &named) {
+	size_t pos = 0;
+	for (auto &name : spec.required) {
+		auto it = named.find(name);
+		if (it != named.end()) { local.declare(name, it->second); continue; }
+		if (pos >= args.size()) throw SigilThrow{vnull(), ErrKind::Runtime, "缺少实参 " + name};
+		local.declare(name, args[pos++]);
+	}
+	for (auto &[name, def] : spec.optional) {
+		auto it = named.find(name);
+		if (it != named.end()) { local.declare(name, it->second); continue; }
+		if (pos < args.size()) local.declare(name, args[pos++]);
+		else local.declare(name, def ? def : vnull());
+	}
+	if (!spec.rest.empty()) {
+		std::vector<V> rest(args.begin() + std::min(pos, args.size()), args.end());
+		local.declare(spec.rest, vlist(rest));
+		pos = args.size();
+	}
+	if (!spec.namedRest.empty()) {
+		V d = vdict();
+		for (auto &[k, v] : named) d->setAttr(k, v);
+		local.declare(spec.namedRest, d);
+	}
+}
+
+V Interp::callFunc(const std::shared_ptr<FuncV> &fn, const std::vector<V> &args,
+                   const std::map<std::string, V> &named, V self) {
+	auto local = std::make_shared<Scope>(fn->closure ? fn->closure : scope_);
+	ScopeP saved = scope_;
+	scope_ = local;
+	if (self) local->declare("self", self);
+	try {
+		bindParams(*local, fn->spec, args, named);
+		V result = fn->impl(args, named, self);
+		scope_ = saved;
+		return result;
+	} catch (...) {
+		scope_ = saved;
+		throw;
+	}
+}
+
+V Interp::callValue(const V &callee, const std::vector<V> &args, const std::map<std::string, V> &named) {
+	if (auto fn = std::dynamic_pointer_cast<FuncV>(callee)) return callFunc(fn, args, named, nullptr);
+	if (auto nat = std::dynamic_pointer_cast<NativeV>(callee)) return nat->impl(args, named);
+	if (auto cls = std::dynamic_pointer_cast<ClassV>(callee)) {
+		auto inst = std::make_shared<InstV>(cls);
+		V self = inst;
+		inst->strHook = [this, self, cls]() -> V {
+			V m = cls->lookup("$str$");
+			if (!m) return nullptr;
+			return callMethod(m, self, {});
+		};
+		V init = cls->lookup("$init$");
+		if (init) {
+			auto fn = std::dynamic_pointer_cast<FuncV>(init);
+			if (fn) {
+				// 构造：把实例作为 self 绑定
+				auto local = std::make_shared<Scope>(fn->closure ? fn->closure : scope_);
+				ScopeP saved = scope_;
+				scope_ = local;
+				local->declare("self", inst);
+				bindParams(*local, fn->spec, args, named);
+				fn->impl(args, named, inst);
+				scope_ = saved;
+			}
+		}
+		return inst;
+	}
+	throw SigilThrow{vnull(), ErrKind::Type, "该值不可调用"};
+}
+
+V Interp::callMethod(const V &fn, V self, const std::vector<V> &args, const std::map<std::string, V> &named) {
+	auto f = std::dynamic_pointer_cast<FuncV>(fn);
+	if (!f) return callValue(fn, args, named);
+	auto local = std::make_shared<Scope>(f->closure ? f->closure : scope_);
+	ScopeP saved = scope_;
+	scope_ = local;
+	local->declare("self", self);
+	bindParams(*local, f->spec, args, named);
+	try {
+		V r = f->impl(args, named, self);
+		scope_ = saved;
+		return r;
+	} catch (...) {
+		scope_ = saved;
+		throw;
+	}
+}
+
+V Host::call(const std::string &name, const std::vector<V> &args, const std::map<std::string, V> &named) {
+	auto it = exports.find(name);
+	if (it == exports.end()) throw SigilThrow{vnull(), ErrKind::Host, "宿主没有提供 @" + name};
+	return it->second(args, named);
+}
+
+/* ───────────── 程序 / 语句 / 块 ───────────── */
+std::any Interp::visitProgram(SigilCore::ProgramContext *ctx) {
+	for (auto *inc : ctx->includeStatement()) (void)inc;
+	for (auto *st : ctx->statement()) eval(st);
+	if (ctx->expr()) {
+		return eval(ctx->expr());
+	}
+	return V(vnull());
+}
+
+std::any Interp::visitStatement(SigilCore::StatementContext *ctx) { return eval(ctx->expr()); }
+
+V Interp::evalBlock(SigilCore::BlockContext *ctx, ScopeP outer) {
+	auto local = std::make_shared<Scope>(outer);
+	ScopeP saved = scope_;
+	scope_ = local;
+	V last = vnull();
+	try {
+		for (auto *st : ctx->statement()) last = eval(st);
+		if (ctx->expr()) last = eval(ctx->expr());
+		scope_ = saved;
+		return last;
+	} catch (...) {
+		scope_ = saved;
+		throw;
+	}
+}
+
+std::any Interp::visitBlock(SigilCore::BlockContext *ctx) { return evalBlock(ctx, scope_); }
+
+/* ───────────── 字面量 ───────────── */
+std::any Interp::visitNumberExpr(SigilCore::NumberExprContext *ctx) {
+	return V(vnum(std::stod(ctx->getText())));
+}
+std::any Interp::visitStringExpr(SigilCore::StringExprContext *ctx) {
+	return V(vstr(stringLiteralValue(ctx->getText())));
+}
+std::any Interp::visitBoolExpr(SigilCore::BoolExprContext *ctx) { return V(vbool(ctx->getText() == "true")); }
+std::any Interp::visitNullExpr(SigilCore::NullExprContext *) { return V(vnull()); }
+
+std::any Interp::visitIdentifierExpr(SigilCore::IdentifierExprContext *ctx) {
+	return V(lookup(ctx->name()->getText()));
+}
+
+std::any Interp::visitListExpr(SigilCore::ListExprContext *ctx) {
+	std::vector<V> items;
+	for (auto *e : ctx->list()->expr()) items.push_back(eval(e));
+	return V(vlist(items));
+}
+std::any Interp::visitTupleExpr(SigilCore::TupleExprContext *ctx) {
+	std::vector<V> items;
+	for (auto *e : ctx->tuple()->expr()) items.push_back(eval(e));
+	return V(vlist(items));
+}
+static V keyValue(Interp &it, SigilCore::PairContext *p);
+
+std::any Interp::visitDictExpr(SigilCore::DictExprContext *ctx) {
+	V d = vdict();
+	for (auto *p : ctx->dict()->pair()) {
+		auto exprs = p->expr();
+		V key;
+		try {
+			key = eval(exprs[0]);
+		} catch (const SigilThrow &) {
+			key = vstr(exprs[0]->getText()); // ${a: 1} 里的裸名字当字符串键
+		}
+		d->setAttr("", vnull()); // 占位，下面直接 set
+		std::dynamic_pointer_cast<DictV>(d)->set(key, eval(exprs[1]));
+	}
+	return V(d);
+}
+std::any Interp::visitPairExpr(SigilCore::PairExprContext *ctx) {
+	auto exprs = ctx->pair()->expr();
+	V key;
+	try { key = eval(exprs[0]); } catch (const SigilThrow &) { key = vstr(exprs[0]->getText()); }
+	V d = vdict();
+	std::dynamic_pointer_cast<DictV>(d)->set(key, eval(exprs[1]));
+	return V(d);
+}
+std::any Interp::visitParenExpr(SigilCore::ParenExprContext *ctx) { return V(eval(ctx->paren()->expr())); }
+std::any Interp::visitBlockExpr(SigilCore::BlockExprContext *ctx) { return V(evalBlock(ctx->block(), scope_)); }
+
+/* ───────────── 原子分派 ───────────── */
+std::any Interp::visitAtom(SigilCore::AtomContext *ctx) { return eval(ctx->atomExpr()); }
+std::any Interp::visitAtomExpr(SigilCore::AtomExprContext *ctx) { return eval(ctx->children[0]); }
+std::any Interp::visitDeclAtom(SigilCore::DeclAtomContext *ctx) { return eval(ctx->children[0]); }
+std::any Interp::visitControlAtom(SigilCore::ControlAtomContext *ctx) { return eval(ctx->children[0]); }
+std::any Interp::visitDataAtom(SigilCore::DataAtomContext *ctx) { return eval(ctx->children[0]); }
+
+} // namespace sigil
+
+namespace sigil {
+
+/* ───────────── 声明 ───────────── */
+static std::vector<std::string> varNames(SigilCore::VarListContext *vl) {
+	std::vector<std::string> out;
+	for (auto *v : vl->var()) out.push_back(v->name()->getText());
+	return out;
+}
+
+V Interp::declVars(SigilCore::LetExpressionContext *ctx, bool isConst) {
+	auto names = varNames(ctx->varList());
+	auto inits = ctx->expr();
+	if (names.empty()) return vnull();
+	if (names.size() > 1 && inits.size() == 1) {
+		V v = eval(inits[0]);
+		if (auto l = std::dynamic_pointer_cast<ListV>(v)) {
+			if (l->items.size() != names.size())
+				throw SigilThrow{vnull(), ErrKind::Runtime, "解构数量不匹配"};
+			for (size_t i = 0; i < names.size(); i++) scope_->declare(names[i], l->items[i], isConst);
+			return v;
+		}
+	}
+	if (inits.empty()) {
+		for (auto &n : names) scope_->declare(n, vnull(), isConst);
+		return vnull();
+	}
+	if (inits.size() != names.size())
+		throw SigilThrow{vnull(), ErrKind::Runtime, "声明数量与初值数量不一致"};
+	V last = vnull();
+	for (size_t i = 0; i < names.size(); i++) {
+		last = eval(inits[i]);
+		scope_->declare(names[i], last, isConst);
+	}
+	return last;
+}
+
+std::any Interp::visitLetExpr(SigilCore::LetExprContext *ctx) { return V(declVars(ctx->letExpression(), false)); }
+std::any Interp::visitConstExpr(SigilCore::ConstExprContext *ctx) {
+	auto *c = ctx->constExpression();
+	V last = vnull();
+	auto names = varNames(c->varList());
+	auto inits = c->expr();
+	for (size_t i = 0; i < names.size(); i++) {
+		last = i < inits.size() ? eval(inits[i]) : vnull();
+		scope_->declare(names[i], last, true);
+	}
+	return V(last);
+}
+
+V Interp::makeFunction(SigilCore::FuncExpressionContext *ctx, bool isMethod) {
+	ParamSpec spec;
+	if (auto *args = ctx->argList()) {
+		if (auto *reqs = args->argReqs())
+			for (auto *rp : reqs->requiredParam()) spec.required.push_back(rp->var()->name()->getText());
+		if (auto *opts = args->argOpts())
+			for (auto *op : opts->optionalParam())
+				spec.optional.push_back({op->var()->name()->getText(), eval(op->expr())});
+		if (auto *rest = args->argRest()) {
+			if (auto *star = rest->starParam()) spec.rest = star->var()->name()->getText();
+			if (auto *nr = rest->namedRestParam()) spec.namedRest = nr->var()->name()->getText();
+		}
+	}
+	auto fv = std::dynamic_pointer_cast<FuncV>(vfunc(spec, "", isMethod, [this, body = ctx->block()](const std::vector<V> &, const std::map<std::string, V> &, V) -> V {
+		try {
+			return evalBodyInCurrent(body);
+		} catch (const ReturnSignal &r) {
+			return r.value;
+		}
+	}));
+	fv->closure = scope_;
+	return fv;
+}
+
+V Interp::evalBodyInCurrent(SigilCore::BlockContext *ctx) {
+	V last = vnull();
+	for (auto *st : ctx->statement()) last = eval(st);
+	if (ctx->expr()) last = eval(ctx->expr());
+	return last;
+}
+
+std::any Interp::visitFuncExpr(SigilCore::FuncExprContext *ctx) { return V(makeFunction(ctx->funcExpression(), false)); }
+
+std::any Interp::visitClassExpr(SigilCore::ClassExprContext *ctx) { return V(makeClass(ctx->classExpression())); }
+
+V Interp::makeClass(SigilCore::ClassExpressionContext *ctx) {
+	auto cls = std::make_shared<ClassV>();
+	cls->name = "class";
+	if (auto *args = ctx->argList())
+		if (auto *reqs = args->argReqs())
+			for (auto *rp : reqs->requiredParam()) {
+				V base = lookup(rp->var()->name()->getText());
+				if (auto b = std::dynamic_pointer_cast<ClassV>(base)) cls->bases.push_back(b);
+			}
+	if (cls->bases.empty()) cls->bases.push_back(objectClass_);
+	auto local = std::make_shared<Scope>(scope_);
+	ScopeP saved = scope_;
+	scope_ = local;
+	try {
+		auto *body = ctx->block();
+		for (auto *st : body->statement()) {
+			if (auto *e = st->expr()) {
+				V v = eval(e);
+				(void)v;
+			}
+		}
+		for (auto &[name, binding] : local->vars) {
+			V v = binding.first;
+			if (auto fn = std::dynamic_pointer_cast<FuncV>(v)) fn->isMethod = true;
+			cls->fields[name] = v;
+		}
+		scope_ = saved;
+	} catch (...) {
+		scope_ = saved;
+		throw;
+	}
+	return vclass(cls);
+}
+
+std::any Interp::visitEnumExpr(SigilCore::EnumExprContext *ctx) {
+	auto cls = std::make_shared<ClassV>();
+	cls->name = "enum";
+	cls->bases.push_back(objectClass_);
+	double next = 0;
+	for (auto *item : ctx->enumExpression()->enumItem()) {
+		const std::string name = item->IDENTIFIER()->getText();
+		V v = item->expr() ? eval(item->expr()) : vnum(next);
+		cls->fields[name] = v;
+		next = (v->typeName() == "number") ? std::static_pointer_cast<NumV>(v)->value + 1 : next + 1;
+	}
+	return V(vclass(cls));
+}
+
+std::any Interp::visitStructExpr(SigilCore::StructExprContext *ctx) {
+	auto cls = std::make_shared<ClassV>();
+	cls->name = "struct";
+	cls->isStruct = true;
+	cls->bases.push_back(objectClass_);
+	for (auto *v : ctx->structExpression()->var()) {
+		const std::string name = v->name()->getText();
+		cls->structFields.push_back(name);
+		cls->fields[name] = vnull();
+	}
+	return V(vclass(cls));
+}
+
+std::any Interp::visitStructInitExpr(SigilCore::StructInitExprContext *ctx) {
+	auto *init = ctx->structInit();
+	V target = lookup(init->IDENTIFIER()->getText());
+	auto cls = std::dynamic_pointer_cast<ClassV>(target);
+	if (!cls) throw SigilThrow{vnull(), ErrKind::Type, "结构体字面量需要结构体类型"};
+	auto inst = std::make_shared<InstV>(cls);
+	for (auto *f : init->structFieldInit()) inst->fields[f->IDENTIFIER()->getText()] = eval(f->expr());
+	return V(inst);
+}
+
+/* ───────────── 控制流 ───────────── */
+std::any Interp::visitIfElseExpr(SigilCore::IfElseExprContext *ctx) { return V(evalIf(ctx->ifelseExpression())); }
+
+V Interp::evalIf(SigilCore::IfelseExpressionContext *ctx) {
+	auto conds = ctx->expr();
+	auto blocks = ctx->block();
+	for (size_t i = 0; i < conds.size(); i++) {
+		if (eval(conds[i])->truthy()) return evalBlock(blocks[i], scope_);
+	}
+	if (blocks.size() > conds.size()) return evalBlock(blocks.back(), scope_);
+	return vnull();
+}
+
+std::any Interp::visitWhileExpr(SigilCore::WhileExprContext *ctx) { return V(evalWhile(ctx->whileExpression())); }
+
+V Interp::evalWhile(SigilCore::WhileExpressionContext *ctx) {
+	auto cond = ctx->expr();
+	auto blocks = ctx->block();
+	V last = vnull();
+	bool broke = false;
+	while (eval(cond)->truthy()) {
+		try {
+			last = evalBlock(blocks[0], scope_);
+		} catch (const BreakSignal &) {
+			broke = true;
+			break;
+		} catch (const ContinueSignal &) {
+			continue;
+		}
+	}
+	if (!broke && blocks.size() > 1) return evalBlock(blocks[1], scope_);
+	return last;
+}
+
+std::any Interp::visitDoWhileExpr(SigilCore::DoWhileExprContext *ctx) {
+	auto *d = ctx->dowhileExpression();
+	auto blocks = d->block();
+	V last = vnull();
+	bool broke = false;
+	do {
+		try {
+			last = evalBlock(blocks[0], scope_);
+		} catch (const BreakSignal &) {
+			broke = true;
+			break;
+		} catch (const ContinueSignal &) {
+			continue;
+		}
+	} while (eval(d->expr())->truthy());
+	if (!broke && blocks.size() > 1) return V(evalBlock(blocks[1], scope_));
+	return V(last);
+}
+
+std::any Interp::visitForExpr(SigilCore::ForExprContext *ctx) {
+	auto *f = ctx->forExpression();
+	/* 按分号切分三段：children 里 expr 位置不连续，逐个扫描 */
+	std::vector<SigilCore::ExprContext *> slots(3, nullptr);
+	int slot = 0;
+	for (auto *child : f->children) {
+		if (child->getText() == ";") { slot++; continue; }
+		if (auto *e = dynamic_cast<SigilCore::ExprContext *>(child)) {
+			if (slot < 3) slots[slot] = e;
+		}
+	}
+	auto loop = std::make_shared<Scope>(scope_);
+	ScopeP saved = scope_;
+	scope_ = loop;
+	V last = vnull();
+	bool broke = false;
+	try {
+		if (slots[0]) eval(slots[0]);
+		while (!slots[1] || eval(slots[1])->truthy()) {
+			try {
+				last = evalBlock(f->block(0), scope_);
+			} catch (const BreakSignal &) {
+				broke = true;
+				break;
+			} catch (const ContinueSignal &) {
+			}
+			if (slots[2]) eval(slots[2]);
+		}
+		scope_ = saved;
+	} catch (...) {
+		scope_ = saved;
+		throw;
+	}
+	if (!broke && f->block().size() > 1) return V(evalBlock(f->block(1), saved));
+	return V(last);
+}
+
+std::any Interp::visitForeachExpr(SigilCore::ForeachExprContext *ctx) {
+	auto *fe = ctx->foreachExpression();
+	auto names = varNames(fe->varList());
+	V iter = eval(fe->expr());
+	auto list = std::dynamic_pointer_cast<ListV>(iter);
+	if (!list) throw SigilThrow{vnull(), ErrKind::Type, "不可迭代"};
+	V last = vnull();
+	bool broke = false;
+	for (auto &item : list->items) {
+		auto loop = std::make_shared<Scope>(scope_);
+		ScopeP saved = scope_;
+		scope_ = loop;
+		if (names.size() == 2) {
+			if (auto pair = std::dynamic_pointer_cast<ListV>(item)) {
+				if (pair->items.size() == 2) {
+					loop->declare(names[0], pair->items[0]);
+					loop->declare(names[1], pair->items[1]);
+				}
+			}
+		} else loop->declare(names[0], item);
+		try {
+			last = evalBlock(fe->block(0), scope_);
+			scope_ = saved;
+		} catch (const BreakSignal &) {
+			scope_ = saved;
+			broke = true;
+			break;
+		} catch (const ContinueSignal &) {
+			scope_ = saved;
+			continue;
+		}
+	}
+	if (!broke && fe->block().size() > 1) return V(evalBlock(fe->block(1), scope_));
+	return V(last);
+}
+
+std::any Interp::visitReturnExpr(SigilCore::ReturnExprContext *ctx) {
+	throw ReturnSignal{eval(ctx->returnExpression()->expr())};
+}
+std::any Interp::visitBreakExpr(SigilCore::BreakExprContext *) { throw BreakSignal{}; }
+std::any Interp::visitContinueExpr(SigilCore::ContinueExprContext *) { throw ContinueSignal{}; }
+std::any Interp::visitThrowExpr(SigilCore::ThrowExprContext *ctx) {
+	V v = eval(ctx->throwExpression()->expr());
+	throw SigilThrow{v, ErrKind::Runtime, v->str()};
+}
+
+std::any Interp::visitTryExpr(SigilCore::TryExprContext *ctx) { return V(evalTry(ctx->tryExpression())); }
+
+V Interp::evalTry(SigilCore::TryExpressionContext *ctx) {
+	auto blocks = ctx->block();
+	try {
+		V r = evalBlock(blocks[0], scope_);
+		if (ctx->KEY_FINALLY() && blocks.size() > 1) (void)evalBlock(blocks.back(), scope_);
+		return r;
+	} catch (const SigilThrow &e) {
+		if (ctx->KEY_CATCH().empty()) throw;
+		V errv = vdict();
+		errv->setAttr("message", vstr(e.message));
+		errv->setAttr("kind", vstr(e.kind == ErrKind::Host ? "host" : e.kind == ErrKind::Type ? "type" : "runtime"));
+		errv->setAttr("value", e.payload ? e.payload : vnull());
+		auto cs = std::make_shared<Scope>(scope_);
+		ScopeP saved = scope_;
+		scope_ = cs;
+		if (!ctx->IDENTIFIER().empty()) cs->declare(ctx->IDENTIFIER()[0]->getText(), errv);
+		V r = evalBlock(blocks[1], scope_);
+		scope_ = saved;
+		if (ctx->KEY_FINALLY()) {
+			auto fs = std::make_shared<Scope>(saved);
+			scope_ = fs;
+			evalBlock(blocks.back(), saved);
+			scope_ = saved;
+		}
+		return r;
+	}
+}
+
+std::any Interp::visitSwitchExpr(SigilCore::SwitchExprContext *ctx) { return V(evalSwitch(ctx->switchExpression())); }
+
+V Interp::evalSwitch(SigilCore::SwitchExpressionContext *ctx) {
+	V subject = eval(ctx->expr());
+	for (auto *clause : ctx->switchClause()) {
+		if (!clause->KEY_DEFAULT()) {
+			if (!eval(clause->expr())->equals(subject)) continue;
+		}
+		V last = vnull();
+		for (auto *st : clause->statement()) last = eval(st);
+		return last;
+	}
+	return vnull();
+}
+
+} // namespace sigil
+
+namespace sigil {
+
+/* ───────────── 调用 / 成员 / 下标 ───────────── */
+std::vector<V> Interp::evalArgs(SigilCore::CallArgsContext *ctx, std::map<std::string, V> *named) {
+	std::vector<V> args;
+	if (!ctx) return args;
+	if (auto *pos = ctx->posArgs())
+		for (auto *e : pos->expr()) args.push_back(eval(e));
+	if (auto *ns = ctx->namedArgs())
+		for (auto *na : ns->namedArg())
+			if (named) (*named)[na->IDENTIFIER()->getText()] = eval(na->expr());
+	return args;
+}
+
+std::any Interp::visitCallExpr(SigilCore::CallExprContext *ctx) {
+	auto *call = ctx->callExpression();
+	V callee = lookup(call->IDENTIFIER()->getText());
+	std::map<std::string, V> named;
+	auto args = evalArgs(call->callArgs(), &named);
+	return V(callValue(callee, args, named));
+}
+
+std::any Interp::visitInvoke(SigilCore::InvokeContext *ctx) {
+	V obj = eval(ctx->expr());
+	const std::string name = ctx->name()->getText();
+	V member = obj->getAttr(name);
+	if (!member) throw SigilThrow{vnull(), ErrKind::Runtime, "<" + obj->typeName() + "> 没有成员 " + name};
+	auto *argsCtx = ctx->callArgs();
+	if (!argsCtx) return V(member);
+	std::map<std::string, V> named;
+	auto args = evalArgs(argsCtx, &named);
+	if (auto fn = std::dynamic_pointer_cast<FuncV>(member)) {
+		auto local = std::make_shared<Scope>(scope_);
+		ScopeP saved = scope_;
+		scope_ = local;
+		local->declare("self", obj);
+		bindParams(*local, fn->spec, args, named);
+		V r = fn->impl(args, named, obj);
+		scope_ = saved;
+		return V(r);
+	}
+	return V(callValue(member, args, named));
+}
+
+std::any Interp::visitSelect(SigilCore::SelectContext *ctx) {
+	V obj = eval(ctx->expr(0));
+	if (auto *slice = ctx->slice()) {
+		auto parts = slice->expr();
+		V a = parts.size() > 0 ? eval(parts[0]) : nullptr;
+		V b = parts.size() > 1 ? eval(parts[1]) : nullptr;
+		V c = parts.size() > 2 ? eval(parts[2]) : nullptr;
+		return V(opSlice(*this, obj, a, b, c));
+	}
+	return V(opIndex(*this, obj, eval(ctx->expr(1))));
+}
+
+/* ───────────── 运算符 ───────────── */
+std::any Interp::visitPrefixOperation(SigilCore::PrefixOperationContext *ctx) {
+	const std::string op = ctx->children[0]->getText();
+	return V(opUnary(*this, op, eval(ctx->expr())));
+}
+
+std::any Interp::visitPostfixOperation(SigilCore::PostfixOperationContext *ctx) {
+	V old = eval(ctx->expr());
+	double next = std::static_pointer_cast<NumV>(old)->value + (ctx->children[1]->getText() == "++" ? 1 : -1);
+	assignTo(ctx->expr(), vnum(next));
+	return V(old);
+}
+
+static std::string opText(tree::ParseTree *ctx) { return ctx->children[1]->getText(); }
+
+std::any Interp::visitInfixPowOperation(SigilCore::InfixPowOperationContext *ctx) {
+	return V(opBinary(*this, opText(ctx), eval(ctx->expr(0)), eval(ctx->expr(1))));
+}
+std::any Interp::visitInfixMulDivOperation(SigilCore::InfixMulDivOperationContext *ctx) {
+	return V(opBinary(*this, opText(ctx), eval(ctx->expr(0)), eval(ctx->expr(1))));
+}
+std::any Interp::visitInfixAddSubOperation(SigilCore::InfixAddSubOperationContext *ctx) {
+	return V(opBinary(*this, opText(ctx), eval(ctx->expr(0)), eval(ctx->expr(1))));
+}
+std::any Interp::visitBitShiftOperation(SigilCore::BitShiftOperationContext *ctx) {
+	return V(opBinary(*this, opText(ctx), eval(ctx->expr(0)), eval(ctx->expr(1))));
+}
+std::any Interp::visitBitLogicOperation(SigilCore::BitLogicOperationContext *ctx) {
+	return V(opBinary(*this, opText(ctx), eval(ctx->expr(0)), eval(ctx->expr(1))));
+}
+std::any Interp::visitLogicCompareOperation(SigilCore::LogicCompareOperationContext *ctx) {
+	return V(opBinary(*this, opText(ctx), eval(ctx->expr(0)), eval(ctx->expr(1))));
+}
+std::any Interp::visitLogicEqualOperation(SigilCore::LogicEqualOperationContext *ctx) {
+	return V(opBinary(*this, opText(ctx), eval(ctx->expr(0)), eval(ctx->expr(1))));
+}
+std::any Interp::visitInOperation(SigilCore::InOperationContext *ctx) {
+	return V(opBinary(*this, "in", eval(ctx->expr(0)), eval(ctx->expr(1))));
+}
+std::any Interp::visitLogicAndOperation(SigilCore::LogicAndOperationContext *ctx) {
+	V left = eval(ctx->expr(0));
+	if (!left->truthy()) return V(left);
+	return V(eval(ctx->expr(1)));
+}
+std::any Interp::visitLogicOrOperation(SigilCore::LogicOrOperationContext *ctx) {
+	V left = eval(ctx->expr(0));
+	if (left->truthy()) return V(left);
+	return V(eval(ctx->expr(1)));
+}
+
+/* ───────────── 赋值 ───────────── */
+void Interp::assignTo(tree::ParseTree *target, V value) {
+	if (auto *id = dynamic_cast<SigilCore::IdentifierExprContext *>(target)) {
+		const std::string name = id->name()->getText();
+		auto *slot = scope_->find(name);
+		if (slot) {
+			if (slot->second) throw SigilThrow{vnull(), ErrKind::Runtime, "常量不可重新赋值"};
+			slot->first = value;
+			return;
+		}
+		auto *self = scope_->find("self");
+		if (self) { self->first->setAttr(name, value); return; }
+		throw SigilThrow{vnull(), ErrKind::Runtime, "未声明的变量 " + name};
+	}
+	if (auto *inv = dynamic_cast<SigilCore::InvokeContext *>(target)) {
+		V obj = eval(inv->expr());
+		obj->setAttr(inv->name()->getText(), value);
+		return;
+	}
+	if (auto *sel = dynamic_cast<SigilCore::SelectContext *>(target)) {
+		V obj = eval(sel->expr(0));
+		opSetIndex(*this, obj, eval(sel->expr(1)), value);
+		return;
+	}
+	if (auto *atom = dynamic_cast<SigilCore::AtomContext *>(target)) {
+		assignTo(atom->atomExpr(), value);
+		return;
+	}
+	if (auto *ae = dynamic_cast<SigilCore::AtomExprContext *>(target)) {
+		assignTo(ae->children[0], value);
+		return;
+	}
+	if (auto *da = dynamic_cast<SigilCore::DataAtomContext *>(target)) {
+		assignTo(da->children[0], value);
+		return;
+	}
+	throw SigilThrow{vnull(), ErrKind::Runtime, "该表达式不可赋值"};
+}
+
+std::any Interp::visitAssignOperation(SigilCore::AssignOperationContext *ctx) {
+	auto *lv = ctx->lvalue();
+	const std::string op = ctx->children[1]->getText();
+	V rhs = eval(ctx->expr());
+	auto names = lv->name();
+	auto idxs = lv->expr();
+
+	auto readLvalue = [&]() -> V {
+		V v = lookup(names[0]->getText());
+		for (size_t i = 1; i < names.size(); i++) v = v->getAttr(names[i]->getText());
+		for (auto *idx : idxs) v = opIndex(*this, v, eval(idx));
+		return v;
+	};
+
+	if (op != "=") {
+		V cur = readLvalue();
+		std::string base = op.substr(0, op.size() - 1);
+		rhs = opBinary(*this, base, cur, rhs);
+	}
+
+	if (names.size() == 1 && idxs.empty()) {
+		const std::string name = names[0]->getText();
+		auto *slot = scope_->find(name);
+		if (slot) {
+			if (slot->second) throw SigilThrow{vnull(), ErrKind::Runtime, "常量不可重新赋值"};
+			slot->first = rhs;
+		} else {
+			auto *self = scope_->find("self");
+			if (self) self->first->setAttr(name, rhs);
+			else throw SigilThrow{vnull(), ErrKind::Runtime, "未声明的变量 " + name};
+		}
+		return V(rhs);
+	}
+	V obj = lookup(names[0]->getText());
+	for (size_t i = 1; i + 1 < names.size(); i++) obj = obj->getAttr(names[i]->getText());
+	if (!idxs.empty()) opSetIndex(*this, obj, eval(idxs.back()), rhs);
+	else obj->setAttr(names.back()->getText(), rhs);
+	return V(rhs);
+}
+
+/* ───────────── 宿主接口 ───────────── */
+std::any Interp::visitExportExpr(SigilCore::ExportExprContext *ctx) {
+	auto *ex = ctx->exportExpression();
+	std::string name;
+	for (auto *t : ex->exportName()->IDENTIFIER()) {
+		if (!name.empty()) name += ".";
+		name += t->getText();
+	}
+	std::map<std::string, V> named;
+	auto args = evalArgs(ex->callArgs(), &named);
+	return V(host_->call(name, args, named));
+}
+
+std::any Interp::visitImportExpr(SigilCore::ImportExprContext *) { return V(vnull()); }
+
+std::any Interp::visitTriggerExpr(SigilCore::TriggerExprContext *ctx) {
+	auto *t = ctx->triggerExpression();
+	std::string name;
+	for (auto *tok : t->exportName()->IDENTIFIER()) {
+		if (!name.empty()) name += ".";
+		name += tok->getText();
+	}
+	auto *body = t->block();
+	ScopeP scope = scope_;
+	Interp *self = this;
+	host_->triggers[name].push_back({{}, [self, body, scope](const std::vector<V> &) {
+		auto local = std::make_shared<Scope>(scope);
+		ScopeP saved = self->scope_;
+		self->scope_ = local;
+		self->evalBlock(body, local);
+		self->scope_ = saved;
+	}});
+	return V(vnull());
+}
+
+} // namespace sigil

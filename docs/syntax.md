@@ -597,25 +597,10 @@ lexer 规则按定义顺序匹配，`true` 永远先被 `TRUE` 吃掉，`BOOLEAN
 
 ## 工具链与自测方法
 
-- 本机有 `java`（OpenJDK 27）与 `node` v26、`python3`；`antlr4` 命令未安装。
-- 验证语法最省事的办法（本次用的流程，jar 用完即删）。**注意是两步生成，先 lexer 后 parser**：
-  1. `curl -sSLO https://repo1.maven.org/maven2/org/antlr/antlr4/4.13.2/antlr4-4.13.2-complete.jar`
-  2. `SigilCore.g4` / `SigilHeader.g4` 里写着 `language = TypeScript`，要跑 Java 测试就先复制一份改成 `Java`；
-     `SigilLexer.g4` 目前**没有** language 选项（用默认 target），要生成 TypeScript 词法就加 `-Dlanguage=TypeScript`
-  3. `java -jar antlr4-4.13.2-complete.jar -o gen -lib . SigilLexer.g4`（产出 `SigilLexer.java` 与 `SigilLexer.tokens`）
-  4. `java -jar antlr4-4.13.2-complete.jar -o gen -lib . SigilCore.g4`（靠上一步的 `.tokens` 解析 tokenVocab；
-     `import` 的 5 个 parser 分片会自动从 `-lib` 目录读，所以 `.g4` 要都放在同一目录）
-  5. `java -jar antlr4-4.13.2-complete.jar -o gen -lib . SigilHeader.g4`（独立语言，自己生成 `SigilHeader(Lexer|Parser).java`）
-  6. `javac -cp antlr4-4.13.2-complete.jar -d gen gen/*.java`
-  7. 自定义驱动（`TestRig` 不适用：主语言的词法类叫 `SigilLexer` 而不是 `SigilCoreLexer`）。两套 parser 分开用：
-     ```
-     // 脚本
-     SigilCore  parser = new SigilCore(new CommonTokenStream(new SigilLexer(CharStreams.fromString(src))));
-     ParseTree t = parser.program();
-     // 头文件
-     SigilHeaderParser hp = new SigilHeaderParser(new CommonTokenStream(new SigilHeaderLexer(CharStreams.fromString(src))));
-     ParseTree h = hp.header();
-     ```
-     打印用 `Trees.toStringTree(tree, parser)`。
-- 若最终面向 Node 运行时，`antlr4`（JS target，运行时包名 `antlr4`）/ `antlr4ng` 都能直接生成 JS/TS parser，
-  与 OpenQQ 的 `node >= 22` 要求匹配。
+- 生成解析器：`scripts/gen.sh cpp src-cpp/parser`（ANTLR jar 缓存在 `~/.local/share/antlr/`）
+- C++ 目标需要 `antlr4-runtime`（Arch: `pacman -S antlr4-runtime`）
+- 构建：`cmake -S src-cpp -B build-cpp && cmake --build build-cpp -j8`
+- 冒烟：`./build-cpp/sigil-cpp examples/hello.sig`
+- 语义用例：`scripts/test-cpp.sh`（比对 `tests/cases/*.out`）
+
+语法本身可用任意 ANTLR 目标自测：`scripts/gen.sh java` 会生成 Java 解析器到 `gen/java/`。

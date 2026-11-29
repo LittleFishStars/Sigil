@@ -1,0 +1,61 @@
+#include "runtime/interp.hpp"
+#include <fstream>
+#include <iostream>
+#include <sstream>
+
+using namespace sigil;
+
+static V hostPrint(const std::vector<V> &args, const std::map<std::string, V> &) {
+	for (size_t i = 0; i < args.size(); i++) {
+		if (i) std::cout << ' ';
+		std::cout << args[i]->str();
+	}
+	std::cout << std::endl;
+	return vnull();
+}
+static V hostLog(const std::vector<V> &args, const std::map<std::string, V> &) {
+	std::cout << "[log]";
+	for (auto &a : args) std::cout << ' ' << a->str();
+	std::cout << std::endl;
+	return vnull();
+}
+static V hostReply(const std::vector<V> &args, const std::map<std::string, V> &) {
+	std::cout << "[reply]";
+	for (auto &a : args) std::cout << ' ' << a->str();
+	std::cout << std::endl;
+	return vnull();
+}
+static V hostLen(const std::vector<V> &args, const std::map<std::string, V> &) {
+	return args.empty() ? vnum(0) : opLen(args[0]);
+}
+static V hostStr(const std::vector<V> &args, const std::map<std::string, V> &) {
+	return vstr(args.empty() ? "" : args[0]->str());
+}
+
+int main(int argc, char **argv) {
+	if (argc < 2) {
+		std::cerr << "用法: sigil-cpp <file.sig>" << std::endl;
+		return 2;
+	}
+	std::ifstream in(argv[1]);
+	if (!in) { std::cerr << "读不了文件 " << argv[1] << std::endl; return 2; }
+	std::stringstream ss;
+	ss << in.rdbuf();
+
+	auto host = std::make_shared<Host>();
+	host->reg("print", hostPrint);
+	host->reg("log", hostLog);
+	host->reg("reply", hostReply);
+	host->reg("len", hostLen);
+	host->reg("str", hostStr);
+
+	Interp it(host);
+	try {
+		V v = it.run(ss.str(), argv[1]);
+		std::cout << "// " << argv[1] << " => " << v->str() << std::endl;
+	} catch (const SigilThrow &e) {
+		std::cerr << "[错误] " << e.message << std::endl;
+		return 1;
+	}
+	return 0;
+}

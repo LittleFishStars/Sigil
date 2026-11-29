@@ -1,69 +1,51 @@
 # 嵌入指南
 
-Sigil 的设计目标是「语法与宿主彻底解耦」。这条约束决定了整个架构：
+Sigil 的设计目标是「语法与宿主彻底解耦」：语法层不认识任何具体接口，宿主能力一律通过 `@名字` 注入。
 
-## 1. 语法层不认识任何宿主
+## 宿主接口
 
-- 对外接口统一写成 `@名字(参数…)`，`@名字` 可点分成 `@qq.send`；名字**没有白名单**，全部由宿主在运行时注册
-- 触发器统一写成 `when @名字(形参) { … }`，宿主在自己的事件点调用
-- 语法只校验「形状」（`exportName` 是点分标识符），不校验「这个接口存在不存在」
+C++ 侧只需要实现一个 `Host`：
 
-好处：同一个 grammar 可以直接塞进 bot、桌面插件、构建脚本、在线沙箱，一行 grammar 都不用改。
+```cpp
+auto host = std::make_shared<sigil::Host>();
+host->reg("print", [](const std::vector<V> &args, const std::map<std::string, V> &) {
+    for (auto &a : args) std::cout << a->str() << " ";
+    std::cout << std::endl;
+    return sigil::vnull();
+});
+host->reg("qq.send", [](const std::vector<V> &args, const std::map<std::string, V> &named) {
+    // 位置实参在 args，命名实参在 named
+    return sigil::vbool(true);
+});
 
-## 2. 运行时边界
-
+sigil::Interp vm(host);
+V result = vm.run(source, "script.sig");   // 程序值 = 末尾裸表达式
 ```
-source ──ANTLR──► parse tree ──Visitor──► AST ──解释器──► 值
-                                            │
-                                            └── 宿主接口：@导出 / when 触发器 / 魔法名协议
+
+- 名字是**点分**的：`@qq.send(...)` → `reg("qq.send", ...)`
+- 缺失的名字抛 `ErrKind::Host`，可以被脚本里的 `try/catch` 捕获
+- `when @message(from, text) { ... }` 会登记到 `host->triggers["message"]`，由宿主事件循环调用
+
+## 生命周期
+
+`Interp::run()` 会持有该次解析的 lexer/parser/语法树，闭包捕获的 `ctx` 因此始终有效。
+一个 `Interp` 可以连续 `run` 多个文件（作用域是全局链，`import` 将来走同一实例）。
+
+## 建议的边界
+
+| 能力 | 谁负责 |
+| --- | --- |
+| 语法、对象模型、控制流、异常 | 语言（`src-cpp`） |
+| `@导出` 的具体实现、事件派发、超时/步数策略 | 宿主 |
+| 错误呈现（日志/回消息） | 宿主（读 `SigilThrow::kind`） |
+| 资源限制 | 宿主包一层：总步数已有 `maxSteps_`，其余靠宿主兜底 |
+
+## 构建集成
+
+```bash
+scripts/gen.sh cpp src-cpp/parser     # 生成解析器（需要 ANTLR jar，缓存于 ~/.local/share/antlr）
+cmake -S src-cpp -B build-cpp -DCMAKE_BUILD_TYPE=Release
+cmake --build build-cpp -j8
 ```
 
-- **AST**：一次遍历把 parse tree 转成节点树，文档注释按「紧贴语句前」挂到节点上（注释在隐藏通道）
-- **解释器**：作用域链（块级作用域）、闭包、控制流（`break`/`continue` 支持 `<标签>` 与 `<数字>` 多层跳转）
-- **宿主接口**：`@名字` 解析成宿主注册的函数；找不到就抛运行时错误，错误对象可被 `try/catch` 捕获
-- **触发器**：`when @名字` 在解释器里注册到一个表，宿主事件到来时按名字查找并调用，参数按位置绑定
-
-## 3. 魔法名协议（固定 37 个）
-
-宿主/运行时按这张表实现；语法层保证名字写错就是语法错误。
-
-| 名字 | 时机 |
-| --- | --- |
-| `$add$ $sub$ $mul$ $div$ $idiv$ $mod$ $pmod$ $pow$` | 二元算术 |
-| `$band$ $bor$ $bxor$ $bnot$ $shl$ $shr$ $ushr$` | 位运算 |
-| `$neg$ $not$ $and$ $or$` | 一元 / 逻辑 |
-| `$eq$ $seq$ $ne$ $lt$ $le$ $gt$ $ge$` | 比较 |
-| `$contains$` | `k in x` |
-| `$getitem$ $setitem$` | `x[k]` 读写 |
-| `$len$ $call$` | `len(x)` / `x(...)` |
-| `$iter$ $next$` | `foreach` 迭代 |
-| `$str$ $bool$ $hash$` | 转换 |
-| `$init$` | 构造 |
-
-## 4. 生成目标
-
-`scripts/gen.sh [typescript|java|python3|…]` 只是把同样的 grammar 交给 ANTLR 的不同后端。
-
-- TypeScript：Node / 浏览器宿主（OpenQQ 的 WebUI 走这条路）
-- Java / Python：命令行工具、测试、CI 冒烟
-- 其他目标：只要 ANTLR 支持就能出（Go、Rust、Swift、C++ …）
-
-## 5. 建议的宿主契约
-
-宿主需要提供（或忽略）：
-
-| 能力 | 说明 |
-| --- | --- |
-| 导出注册 | `register('qq.send', fn)`；调用时传值数组或按形参名绑定 |
-| 触发器注册 | `on('message', handler)`；`when` 语句把 handler 挂进去 |
-| 错误回传 | 解释器抛出的错误带 `kind`（`语法` / `类型` / `宿主` / `超时`），宿主决定是记日志还是回消息 |
-| 资源限制 | 步数上限、递归深度、`@导出` 超时——由宿主包一层，语言层不内置 |
-
-## 6. 实现顺序（建议）
-
-1. AST 构建器（Visitor）
-2. 表达式求值 + 作用域 + 控制流
-3. 函数/闭包、命名实参、不定长形参
-4. 类/枚举/结构体 + 魔法名协议
-5. `@导出` 注册表 + `when` 触发器
-6. 语言服务器（回环监听、鉴权、超时）与文本↔积木互转（针对具体宿主）
+产物是单个可执行文件 `build-cpp/sigil-cpp`，只依赖 `libantlr4-runtime`。

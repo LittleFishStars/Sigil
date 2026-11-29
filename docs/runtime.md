@@ -1,58 +1,65 @@
-# 运行时与对象模型
+# 运行时与对象模型（C++23）
 
-解释器直接遍历 ANTLR 语法树（Visitor），不做独立 AST —— 省掉一层，语法改动后不需要再同步两套节点定义。
+实现分三层，全部在 `src-cpp/`：
+
+```
+grammar/*.g4 ──ANTLR──► src-cpp/parser/*（生成物）
+                               │
+                    runtime/interp.cpp（Visitor 求值）
+                               │
+                    runtime/values.cpp（对象模型）+ runtime/ops.cpp（运算符）
+```
 
 ## 对象模型（参考 Python）
 
 ```
-SigilValue ──┬─ NullValue / BoolValue / NumberValue / StringValue
-             ├─ ListValue / TupleValue / DictValue
-             ├─ FunctionValue（闭包 = 声明时的 Scope）/ BoundMethod / NativeFunction
-             ├─ ClassValue（方法表 + 类属性 + 基类）
-             └─ InstanceValue（字段表 + 类方法绑定）
+Value ──┬─ NullV / BoolV / NumV / StrV
+        ├─ ListV / DictV
+        ├─ FuncV（闭包 = 声明时的 Scope）/ NativeV
+        ├─ ClassV（类属性 + 基类 + 方法表）
+        └─ InstV（字段表）
 ```
 
-- **一切都是对象**：值都是 `SigilValue` 的子类；`typeName` 就是语言里看到的类型名
-- **方法绑定**：实例读属性时先查字段，再查类方法，找到 `FunctionValue` 就绑定成 `BoundMethod`
-- **隐式 self**：方法体里直接写字段名（`x`）会先查局部/闭包，再落到 `self` 的字段上；
-  赋值同理（`x = v` 写到实例字段）。显式写 `self.x` 也行
-- **魔法名**：`$add$` / `$eq$` / `$str$` … 就是方法表里的普通条目，`ops.ts` 在运算符求值前先查它们
+- 值用 `std::shared_ptr<Value>` 传递，子类用 `dynamic_pointer_cast` 判断
+- **`Object` 是内建根类**：`Interp::installObjectBase()` 里一次性注册全部 37 个魔法名的默认实现
+  - 有实义的：`$str$` → `<类型名 实例>`、`$bool$` → true、`$eq$`/`$ne$` → 身份比较、`$hash$` → 地址、`$init$` → 空操作
+  - 其余（`$add$` `$lt$` `$len$` `$getitem$` …）→ 抛 `类型 X 不支持 $名字$`
+- 用户类、`enum`、`struct` 在创建时若没有基类，自动 `bases.push_back(Object)`，所以子类只覆盖需要的协议
+- 方法体里直接写字段名（隐式 `self`）：查找时先作用域链，再落 `self` 的字段；赋值同理
 
-## 求值语义
+## 求值
 
-| 特性 | 现在的实现 |
+| 特性 | 实现 |
 | --- | --- |
-| 块 | 新建作用域，块的值 = 末尾**裸表达式**（带 `;` 的只是语句，块值 null） |
-| `let` / `const` | 解构：`let a, b = $[1, 2]` 按位置展开；`const` 不可重新赋值 |
-| 运算符 | 先查左操作数魔法名；`in` 查右操作数；其余走内建（数字/字符串/列表/元组/字典） |
-| 赋值 | 支持 `a`、`a.b`、`a[k]`；复合赋值先读再算再写 |
-| 函数 | 默认值在**声明时**求值（Python 同款）；命名实参按名字绑定；`*rest` 收位置，`**named` 收命名 |
-| 类 | 类体里的 `let` 变成方法/类属性；`C(...)` 调 `$init$`（没有就一直报错，除非无参） |
-| 枚举 / 结构体 | 枚举成员是类属性（可显式 `= 值`，否则自动递增）；结构体字面量按名字填字段 |
-| 控制流 | `break` / `continue` / `return` 用内部异常；循环的 `else` 只在没有 `break` 时执行 |
-| `throw` / `try` | 抛出的值包成 `SigilThrow`，`catch (e)` 拿到 `{message, kind, value}`（字典，支持 `e.message`） |
-| `@导出` | 解析到宿主注册表；没有该名字 → `kind = "host"` 的错误 |
-| `when @名字` | 注册到宿主触发器表，宿主 `fire` 时按位置绑定实参并执行块 |
+| 作用域 | `Scope` 用 `shared_ptr` 连成链（闭包要比创建它的块活得久） |
+| 块 | 新建子作用域，块值 = 末尾裸表达式 |
+| 解构 | `let a, b = $[1, 2]` 按位置展开 |
+| 运算符 | `ops.cpp` 先按文本查魔法名（`+`→`$add$`…），查不到再走内建 |
+| 函数 | 默认值在**声明时**求值（Python 同款）；`*rest` 收位置，`**named` 收命名 |
+| 类 | 类体里的 `let` 变成方法/类属性；`C(...)` 调 `$init$`（继承自 Object，默认空操作） |
+| 控制流 | `break` / `continue` / `return` 用 C++ 异常；循环 `else` 只在没 `break` 时执行 |
+| `throw` | 抛 `SigilThrow{V payload, ErrKind kind, string message}`，`catch (e)` 拿到 `{message, kind, value}` 字典 |
+| `@导出` | 查 `Host::exports`，缺失 → `ErrKind::Host` |
+| `when` | 注册到 `Host::triggers`（宿主侧事件循环再调） |
+
+## 生命周期注意事项
+
+语法树（`SigalCore`/`CommonTokenStream`/`SigilLexer`）必须比解释过程活得久——闭包和方法体里保存着
+`ctx` 指针。因此 `Interp::run()` 把这些对象全部保存在解释器成员里（每次 run 追加一份），
+**不要**用局部 parser 构造树后再让函数逃逸。
 
 ## 目录
 
 ```
-src/index.ts            对外 API：run / Interpreter / Host / createDemoHost
-src/cli.ts              命令行入口
-src/runtime/values.ts   对象模型
-src/runtime/ops.ts      运算符与内建操作（含魔法名派发）
-src/runtime/interpreter.ts  解释器
-src/runtime/scope.ts    作用域链
-src/runtime/host.ts     宿主接口（导出 + 触发器）
-src/runtime/builtins.ts 演示宿主（print/log/reply/str/num/len）
-src/parser/             生成物（npm run gen）
+runtime/values.hpp/.cpp   值模型（含 Object 协议钩子 strHook）
+runtime/ops.cpp           运算符、下标、切片、内建
+runtime/interp.hpp/.cpp   Visitor 解释器、作用域、调用、类、控制流
+main.cpp                  命令行 + 演示宿主（print/log/reply/len/str）
 ```
 
-## 已知限制（都留了扩展点）
+## 已知限制
 
-- `import 'x.sig'` 会用**同一个解释器**跑目标文件，作用域是全新的；还没有模块缓存/循环检测
-- `include 'x.ohd'` 只记录文件名，头文件里的类型声明还没进入语义检查
-- `break <名字>` / `continue <名字>` 的标签匹配还没实现（数字层级也没跳）
-- 没有 `while`/`for` 的步数超时细分，只有整体 5e6 步上限
-- 数值只有一种 double（`//` 与 `%` 已按数学语义处理，但没有 int/float 区分）
-- 属性访问没有 `__getattr__` 之类的兜底协议，除魔法名外不支持动态属性
+- `import` 还没接（返回 null）、`when` 只登记不派发（需要宿主事件循环）
+- `break <标签>` 的标签匹配还没实现
+- 步数上限 5e6，没有细粒度超时
+- 数值只有 double（`//` 与 `%` 已按数学语义处理）

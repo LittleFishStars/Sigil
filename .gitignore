@@ -1,11 +1,9 @@
-# 生成的解析器
+# 生成的解析器（scripts/gen.sh）
 gen/
-.gen-src/
-# IDE 的 ANTLR 插件产物
+src-cpp/parser/
+# 构建产物
+build-cpp/
+build/
 .antlr/
+*.o
 *.class
-*.log
-# 运行时构建产物
-node_modules/
-dist/
-src/parser/
