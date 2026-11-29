@@ -89,6 +89,8 @@ struct ParamSpec {
 	std::vector<std::pair<std::string, V>> optional;
 	std::string rest;
 	std::string namedRest;
+	std::map<std::string, std::string> types; // 形参名 -> 类型注解（运行时校验）
+	bool isMethod = false;                    // 方法：第一个形参自动接收 self
 };
 
 struct FuncV : Value {

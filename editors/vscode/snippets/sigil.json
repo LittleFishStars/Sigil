@@ -1,52 +1,101 @@
 {
   "when 触发器": {
     "prefix": "when",
-    "body": ["when @${1:name}(${2:args}) {", "\t${3:@print('hi');}", "};"],
+    "body": [
+      "when @${1:name}(${2:args}) {",
+      "\t${3:@print('hi');}",
+      "};"
+    ],
     "description": "注册触发器"
   },
   "when @main": {
     "prefix": "main",
-    "body": ["when @main(args) {", "\t${1:@print('entry');}", "};"],
+    "body": [
+      "when @main(args) {",
+      "\t${1:@print('entry');}",
+      "};"
+    ],
     "description": "程序入口"
   },
   "函数": {
     "prefix": "fun",
-    "body": ["let ${1:name} = fun (${2:x}) {", "\t${3:x}", "};"],
+    "body": [
+      "let ${1:name} = fun (${2:x}) {",
+      "\t${3:x}",
+      "};"
+    ],
     "description": "定义函数"
   },
   "类": {
     "prefix": "class",
-    "body": ["let ${1:name} = class (Object) {", "\tlet $init$ = fun (${2:v}) { ${3:x} = ${2:v} };", "};"],
+    "body": [
+      "let ${1:name} = class (Object) {",
+      "\tlet $init$ = fun (self, ${2:v}) { self.${3:x} = ${2:v} };",
+      "\tlet $str$ = fun (self) { f'${1:name}(${3:x})' };",
+      "};"
+    ],
     "description": "定义类"
   },
   "枚举": {
     "prefix": "enum",
-    "body": ["let ${1:name} = enum { ${2:A}, ${3:B} };"],
+    "body": [
+      "let ${1:name} = enum { ${2:A}, ${3:B} };"
+    ],
     "description": "定义枚举"
   },
   "结构体": {
     "prefix": "struct",
-    "body": ["let ${1:name} = struct { ${2:x}: int; };"],
+    "body": [
+      "let ${1:name} = struct { ${2:x}: int; };"
+    ],
     "description": "定义结构体"
   },
   "for 循环": {
     "prefix": "for",
-    "body": ["for let ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++ {", "\t${3:i}", "};"],
+    "body": [
+      "for let ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++ {",
+      "\t${3:i}",
+      "};"
+    ],
     "description": "三段式循环"
   },
   "foreach": {
     "prefix": "foreach",
-    "body": ["foreach ${1:v} in ${2:list} {", "\t${3:v}", "};"],
+    "body": [
+      "foreach ${1:v} in ${2:list} {",
+      "\t${3:v}",
+      "};"
+    ],
     "description": "遍历"
   },
   "try": {
     "prefix": "try",
-    "body": ["try {", "\t${1:throw 'boom';}", "} catch (e) {", "\t${2:@print(e.message);}", "};"],
+    "body": [
+      "try {",
+      "\t${1:throw 'boom';}",
+      "} catch (e) {",
+      "\t${2:@print(e.message);}",
+      "};"
+    ],
     "description": "异常处理"
   },
   "switch": {
     "prefix": "switch",
-    "body": ["switch ${1:x} {", "\tcase ${2:1}: ${3:'one'};", "\tdefault: ${4:'other'};", "};"],
+    "body": [
+      "switch ${1:x} {",
+      "\tcase ${2:1}: ${3:'one'};",
+      "\tdefault: ${4:'other'};",
+      "};"
+    ],
     "description": "分支"
+  },
+  "方法": {
+    "prefix": "method",
+    "body": [
+      "let ${1:name} = fun (self, ${2:arg}) {",
+      "\t${3:self.x}",
+      "};"
+    ],
+    "description": "类方法（第一个形参自动接收实例）"
   }
 }

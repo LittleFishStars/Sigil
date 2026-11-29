@@ -9,14 +9,15 @@ let score = 82;
 let label = if score > 60 { 'pass' } else { 'fail' };
 
 # 函数：类型注解、默认值、命名实参、两种不定长形参
-let greet = fun (name: str = '世界', *rest, **named) { f'你好，{name}' };
+let greet = fun (name: String = '世界', *rest, **named) { f'你好，{name}' };
 @print(greet('Sigil', 1, 2, lang: 'zh'));
 
 # 类 + 魔法名重载
 let Vec = class (Object) {
-    let $add$ = fun (o) { Vec(x + o.x) };
-    let $eq$  = fun (o) { x == o.x };
-    let $str$ = fun () { f'Vec({x})' };
+    let $init$ = fun (self, v) { self.x = v };
+    let $add$ = fun (self, o) { Vec(self.x + o.x) };
+    let $eq$  = fun (self, o) { self.x == o.x };
+    let $str$ = fun (self) { f'Vec({self.x})' };
 };
 
 # 容器与解构
@@ -24,9 +25,11 @@ let a, b = $[1, 2];
 let config = ${a: 1, b: 2};
 let tuple = $(1, 'two', true);
 
-# 循环（含 Python 风格 else 与层标签）
+# 循环（含 Python 风格 else：没被 break 才执行，以及层标签）
 <outer> for let i = 0; i < 3; i++ {
-    foreach v in $[1, 2] { if v == 2 { continue <outer>; }; };
+    foreach v in $[1, 2] { 
+        if v == 2 { continue <outer>; }; 
+    };
 } else {
     @print('循环正常结束');
 };

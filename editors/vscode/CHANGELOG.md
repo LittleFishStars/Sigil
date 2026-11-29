@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.5
+
+- 片段同步新语义：`class` 模板用 `fun (self, v)` 与 `$str$ = fun (self)`，新增 `method` 片段
+- （配套语言改动）方法第一个形参自动接收实例、参数类型注解运行时校验、循环 `else` 保持 Python 语义
+
+
 ## 0.3.4
 
 - f-string（`f'...'` / `rf'...'`）的 `{表达式}` 内部按代码着色：变量 `variable.other`、

@@ -158,6 +158,10 @@ private:
 	V callFunc(const std::shared_ptr<FuncV> &fn, const std::vector<V> &args,
 	           const std::map<std::string, V> &named, V self);
 	V lookup(const std::string &name);
+	/* 运行时类型校验 */
+	bool typeExists(const std::string &name);
+	bool valueMatchesType(const std::string &typeName, const V &v);
+	void checkType(const std::string &typeName, const V &v, const std::string &what);
 	V lookupPath(const std::string &path);
 	void assignTo(antlr4::tree::ParseTree *target, V value);
 	void bindParams(Scope &local, const ParamSpec &spec, const std::vector<V> &args,

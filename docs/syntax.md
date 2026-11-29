@@ -133,6 +133,23 @@ let p = (k: 1);                       # 键值对类型
 | `f(a, b)` / `fun (x, y)` | `argList` | 实参 / 形参，0..n |
 | `class (A, B)` | `typeRef (',' typeRef)*` | 基类列表（至少一个，可点分），支持多继承 |
 
+**方法约定**：类体里 `fun` 定义的方法，**第一个形参始终自动接收当前实例**（调用方不传），
+惯用名 `self`：
+
+```
+let Vec = class (Object) {
+    let $init$ = fun (self, v) { self.x = v };      // Vec(1) → self=实例, v=1
+    let $add$ = fun (self, o) { Vec(self.x + o.x) }; // a + b → self=a, o=b
+    let $str$ = fun (self) { f'Vec({self.x})' };
+};
+```
+
+字段也可以省略 `self.` 直接写名字（作用域里有隐式 `self`），但形参要显式列出。
+
+**类型注解在运行时校验**：`fun (x: int)` 调用时检查实参类型，类型名不存在则报
+`未知类型 X`，不匹配报 `参数 x 期望 int，得到 str`。内建类型名大小写不敏感
+（`int` / `Int`、`str` / `String` 等价），也可写已定义的类名（含点分）。
+
 `a[0]`、`a[1:2]` 仍是下标与切片（没有 `$`）。
 
 ## 解构

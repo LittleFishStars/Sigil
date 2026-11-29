@@ -1,6 +1,6 @@
 let Base = class (Object) {
-	let hello = fun () { 'base' };
-	let $str$ = fun () { 'Base!' };
+	let hello = fun (self) { 'base' };
+	let $str$ = fun (self) { 'Base!' };
 };
 let Sub = class (Base) { };
 @print((Sub()).hello());

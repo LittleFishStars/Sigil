@@ -268,6 +268,76 @@ V Interp::lookupPath(const std::string &path) {
 	return cur;
 }
 
+/* ── 运行时类型校验 ── */
+static std::string lowerName(const std::string &s) {
+	std::string out = s;
+	for (auto &c : out) c = (char)std::tolower((unsigned char)c);
+	return out;
+}
+
+static bool isBuiltinType(const std::string &lower) {
+	static const std::set<std::string> builtin = {
+		"any", "int", "number", "float", "str", "string", "bool", "null",
+		"list", "array", "dict", "map", "tuple", "fun", "function", "callable", "object",
+	};
+	return builtin.count(lower) > 0;
+}
+
+bool Interp::typeExists(const std::string &name) {
+	if (isBuiltinType(lowerName(name))) return true;
+	try {
+		V v = lookupPath(name);
+		return std::dynamic_pointer_cast<ClassV>(v) != nullptr;
+	} catch (const SigilThrow &) {
+		return false;
+	}
+}
+
+static bool isInstanceOf(const std::shared_ptr<InstV> &inst, const std::shared_ptr<ClassV> &cls) {
+	if (!inst || !cls) return false;
+	std::vector<std::shared_ptr<ClassV>> stack{inst->cls};
+	std::set<const ClassV *> seen;
+	while (!stack.empty()) {
+		auto cur = stack.back();
+		stack.pop_back();
+		if (!cur || seen.count(cur.get())) continue;
+		seen.insert(cur.get());
+		if (cur == cls) return true;
+		for (auto &b : cur->bases) stack.push_back(b);
+	}
+	return false;
+}
+
+bool Interp::valueMatchesType(const std::string &typeNameRaw, const V &v) {
+	const std::string typeName = isBuiltinType(lowerName(typeNameRaw)) ? lowerName(typeNameRaw) : typeNameRaw;
+	if (typeName == "any" || typeName.empty()) return true;
+	if (typeName == "int" || typeName == "number" || typeName == "float")
+		return std::dynamic_pointer_cast<NumV>(v) != nullptr;
+	if (typeName == "str" || typeName == "string") return std::dynamic_pointer_cast<StrV>(v) != nullptr;
+	if (typeName == "bool") return std::dynamic_pointer_cast<BoolV>(v) != nullptr;
+	if (typeName == "null") return std::dynamic_pointer_cast<NullV>(v) != nullptr;
+	if (typeName == "list" || typeName == "array" || typeName == "tuple")
+		return std::dynamic_pointer_cast<ListV>(v) != nullptr;
+	if (typeName == "dict" || typeName == "map") return std::dynamic_pointer_cast<DictV>(v) != nullptr;
+	if (typeName == "fun" || typeName == "function" || typeName == "callable")
+		return std::dynamic_pointer_cast<FuncV>(v) != nullptr || std::dynamic_pointer_cast<NativeV>(v) != nullptr;
+	if (typeName == "object") return v && !std::dynamic_pointer_cast<NullV>(v);
+	auto cls = std::dynamic_pointer_cast<ClassV>(lookupPath(typeName));
+	if (!cls) return false;
+	if (auto inst = std::dynamic_pointer_cast<InstV>(v)) return isInstanceOf(inst, cls);
+	if (auto c = std::dynamic_pointer_cast<ClassV>(v)) return c == cls; // 允许传类本身
+	return false;
+}
+
+void Interp::checkType(const std::string &typeName, const V &v, const std::string &what) {
+	if (typeName.empty() || typeName == "any") return;
+	if (!typeExists(typeName))
+		throw SigilThrow{vnull(), ErrKind::Type, "未知类型 " + typeName + "（" + what + "）"};
+	if (!valueMatchesType(typeName, v))
+		throw SigilThrow{vnull(), ErrKind::Type,
+		                 what + " 期望 " + typeName + "，得到 " + (v ? v->typeName() : std::string("null"))};
+}
+
 V Interp::lookup(const std::string &name) {
 	auto *slot = scope_->find(name);
 	if (slot) return slot->first;
@@ -282,17 +352,22 @@ V Interp::lookup(const std::string &name) {
 void Interp::bindParams(Scope &local, const ParamSpec &spec, const std::vector<V> &args,
                         const std::map<std::string, V> &named) {
 	size_t pos = 0;
+	auto bind = [&](const std::string &name, V value) {
+		auto ty = spec.types.find(name);
+		if (ty != spec.types.end()) checkType(ty->second, value, "参数 " + name);
+		local.declare(name, value);
+	};
 	for (auto &name : spec.required) {
 		auto it = named.find(name);
-		if (it != named.end()) { local.declare(name, it->second); continue; }
+		if (it != named.end()) { bind(name, it->second); continue; }
 		if (pos >= args.size()) throw SigilThrow{vnull(), ErrKind::Runtime, "缺少实参 " + name};
-		local.declare(name, args[pos++]);
+		bind(name, args[pos++]);
 	}
 	for (auto &[name, def] : spec.optional) {
 		auto it = named.find(name);
-		if (it != named.end()) { local.declare(name, it->second); continue; }
-		if (pos < args.size()) local.declare(name, args[pos++]);
-		else local.declare(name, def ? def : vnull());
+		if (it != named.end()) { bind(name, it->second); continue; }
+		if (pos < args.size()) bind(name, args[pos++]);
+		else bind(name, def ? def : vnull());
 	}
 	if (!spec.rest.empty()) {
 		std::vector<V> rest(args.begin() + std::min(pos, args.size()), args.end());
@@ -343,7 +418,9 @@ V Interp::callValue(const V &callee, const std::vector<V> &args, const std::map<
 				ScopeP saved = scope_;
 				scope_ = local;
 				local->declare("self", inst);
-				bindParams(*local, fn->spec, args, named);
+				std::vector<V> full = args;
+				if (fn->spec.isMethod) full.insert(full.begin(), inst);
+				bindParams(*local, fn->spec, full, named);
 				fn->impl(args, named, inst);
 				scope_ = saved;
 			}
@@ -356,11 +433,14 @@ V Interp::callValue(const V &callee, const std::vector<V> &args, const std::map<
 V Interp::callMethod(const V &fn, V self, const std::vector<V> &args, const std::map<std::string, V> &named) {
 	auto f = std::dynamic_pointer_cast<FuncV>(fn);
 	if (!f) return callValue(fn, args, named);
+	/* 方法：第一个形参始终自动接收当前实例（调用方不传） */
+	std::vector<V> full = args;
+	if (f->spec.isMethod) full.insert(full.begin(), self);
 	auto local = std::make_shared<Scope>(f->closure ? f->closure : scope_);
 	ScopeP saved = scope_;
 	scope_ = local;
 	local->declare("self", self);
-	bindParams(*local, f->spec, args, named);
+	bindParams(*local, f->spec, full, named);
 	try {
 		V r = f->impl(args, named, self);
 		scope_ = saved;
@@ -558,17 +638,26 @@ std::any Interp::visitConstExpr(SigilCore::ConstExprContext *ctx) {
 
 V Interp::makeFunction(SigilCore::FuncExpressionContext *ctx, bool isMethod) {
 	ParamSpec spec;
+	auto addType = [&](SigilCore::VarContext *v) {
+		if (auto *tr = v->typeRef()) spec.types[v->name()->getText()] = tr->getText();
+	};
 	if (auto *args = ctx->argList()) {
 		if (auto *reqs = args->argReqs())
-			for (auto *rp : reqs->requiredParam()) spec.required.push_back(rp->var()->name()->getText());
+			for (auto *rp : reqs->requiredParam()) {
+				spec.required.push_back(rp->var()->name()->getText());
+				addType(rp->var());
+			}
 		if (auto *opts = args->argOpts())
-			for (auto *op : opts->optionalParam())
+			for (auto *op : opts->optionalParam()) {
 				spec.optional.push_back({op->var()->name()->getText(), eval(op->expr())});
+				addType(op->var());
+			}
 		if (auto *rest = args->argRest()) {
 			if (auto *star = rest->starParam()) spec.rest = star->var()->name()->getText();
 			if (auto *nr = rest->namedRestParam()) spec.namedRest = nr->var()->name()->getText();
 		}
 	}
+	spec.isMethod = isMethod;
 	auto fv = std::dynamic_pointer_cast<FuncV>(vfunc(spec, "", isMethod, [this, body = ctx->block()](const std::vector<V> &, const std::map<std::string, V> &, V) -> V {
 		try {
 			return evalBodyInCurrent(body);
@@ -620,7 +709,7 @@ V Interp::makeClass(SigilCore::ClassExpressionContext *ctx) {
 		}
 		for (auto &[name, binding] : local->vars) {
 			V v = binding.first;
-			if (auto fn = std::dynamic_pointer_cast<FuncV>(v)) fn->isMethod = true;
+			if (auto fn = std::dynamic_pointer_cast<FuncV>(v)) { fn->isMethod = true; fn->spec.isMethod = true; }
 			cls->fields[name] = v;
 		}
 		scope_ = saved;
@@ -698,7 +787,7 @@ V Interp::evalWhile(SigilCore::WhileExpressionContext *ctx) {
 			continue;
 		}
 	}
-	if (!broke && blocks.size() > 1) return evalBlock(blocks[1], scope_);
+	if (!broke && blocks.size() > 1) return evalBlock(blocks[1], scope_); // 没有 break 时才执行（Python 风格）
 	return last;
 }
 
@@ -883,11 +972,13 @@ std::any Interp::visitInvoke(SigilCore::InvokeContext *ctx) {
 	std::map<std::string, V> named;
 	auto args = evalArgs(argsCtx, &named);
 	if (auto fn = std::dynamic_pointer_cast<FuncV>(member)) {
+		std::vector<V> full = args;
+		if (fn->spec.isMethod) full.insert(full.begin(), obj);
 		auto local = std::make_shared<Scope>(scope_);
 		ScopeP saved = scope_;
 		scope_ = local;
 		local->declare("self", obj);
-		bindParams(*local, fn->spec, args, named);
+		bindParams(*local, fn->spec, full, named);
 		V r = fn->impl(args, named, obj);
 		scope_ = saved;
 		return V(r);

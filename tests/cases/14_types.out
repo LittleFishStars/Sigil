@@ -1,0 +1,7 @@
+2
+6
+大小写不敏感
+类型错误：参数 n 期望 int，得到 string
+类型错误：参数 v 期望 Vec，得到 string
+类型错误：未知类型 Nope（参数 x）
+// tests/cases/14_types.sig => 2
