@@ -1,0 +1,12 @@
+{
+  "name": "sigil-lang",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sigil（符印语）—— 面向嵌入的脚本语言：ANTLR4 语法 + 运行时",
+  "scripts": {
+    "gen": "bash scripts/gen.sh",
+    "gen:java": "bash scripts/gen.sh java"
+  },
+  "keywords": ["language", "antlr", "dsl", "scripting", "embed"],
+  "license": "SEE LICENSE IN README.md"
+}

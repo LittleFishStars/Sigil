@@ -1,0 +1,7 @@
+# 生成的解析器
+gen/
+.gen-src/
+# IDE 的 ANTLR 插件产物
+.antlr/
+*.class
+*.log

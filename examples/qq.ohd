@@ -1,0 +1,6 @@
+#qq
+
+@send(conversation: str, text: str) -> bool;
+@reply(text: str) -> bool;
+@print(value: any) -> null;
+@log(level: str, message: str) -> null;
