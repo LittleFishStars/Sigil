@@ -2,7 +2,7 @@
   "name": "sigil-lang",
   "version": "0.1.0",
   "private": true,
-  "description": "Sigil（符印语）—— 面向嵌入的脚本语言：ANTLR4 语法 + 解释器",
+  "description": "Sigil\uff08\u7b26\u5370\u8bed\uff09\u2014\u2014 \u9762\u5411\u5d4c\u5165\u7684\u811a\u672c\u8bed\u8a00\uff1aANTLR4 \u8bed\u6cd5 + \u89e3\u91ca\u5668",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -11,10 +11,16 @@
     "gen:java": "bash scripts/gen.sh java",
     "build": "npm run gen && tsc -p tsconfig.json",
     "build:only": "tsc -p tsconfig.json",
-    "test": "node --test tests/*.test.js",
+    "test": "npm run build && node --test tests/*.test.js",
     "run": "npm run build && node dist/cli.js"
   },
-  "keywords": ["language", "antlr", "dsl", "scripting", "embed"],
+  "keywords": [
+    "language",
+    "antlr",
+    "dsl",
+    "scripting",
+    "embed"
+  ],
   "license": "SEE LICENSE IN README.md",
   "dependencies": {
     "antlr4": "4.13.2"
