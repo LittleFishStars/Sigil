@@ -331,11 +331,17 @@
       ]
     },
     "triggerParams": {
-      "begin": "\\b(when)\\s*@[A-Za-z_][A-Za-z0-9_.]*\\s*\\(",
+      "begin": "\\b(when)\\s*(@)([A-Za-z_][A-Za-z0-9_.]*)\\s*\\(",
       "end": "\\)",
       "beginCaptures": {
         "1": {
           "name": "keyword.control.sigil"
+        },
+        "2": {
+          "name": "punctuation.definition.annotation.sigil"
+        },
+        "3": {
+          "name": "entity.name.function.export.sigil"
         }
       },
       "patterns": [
