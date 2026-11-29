@@ -1,7 +1,7 @@
 let Vec = class (Object) {
 	let $init$ = fun (self, x) { self.x = x };
 };
-let ok = fun (n: int, s: str, v: Vec, d: dict = ${a: 1}) { n + d.a };
+let ok = fun (n: Number, s: String, v: Vec, d: Dict = ${a: 1}) { n + d.a };
 let upper = fun (s: String) { s };
 @print(ok(1, 'a', Vec(2)));
 @print(ok(1, 'a', Vec(2), ${a: 5}));

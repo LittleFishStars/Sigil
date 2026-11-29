@@ -29,8 +29,8 @@ Sigil（符印语）的完整语法规格。语言最初是给 OpenQQ 的 Bot �
    （`return` 不参与，仍只返回值）；
 13. 字符串前缀：`r`（原始，不转义）、`f`（插值，`{expr}` 求值）、`rf` / `fr`（兼任），词法层是四个独立 token；
 14. 枚举与结构体都是**匿名值**，用 `let` 绑定：`let Color = enum { Red, Green = 3 };`、
-   `let Point = struct { x: int; y: int; };`，字面量 `Point[ x -> 1, y -> 2 ]`；
-   `var` 规则支持 `名字: 类型`，所以 `let a: int = 1;` 也成立；
+   `let Point = struct { x: Number; y: Number; };`，字面量 `Point[ x -> 1, y -> 2 ]`；
+   `var` 规则支持 `名字: 类型`，所以 `let a: Number = 1;` 也成立；
 16. `throw <expr>`：抛错，值即错误对象，由 `catch (e)` 绑定；
 17. 调用支持**命名实参**（位置实参只能写在命名实参之前）；形参支持两种不定长：
    `*rest`（收多余位置实参）与 `**named`（收多余命名实参）；
@@ -146,9 +146,24 @@ let Vec = class (Object) {
 
 字段也可以省略 `self.` 直接写名字（作用域里有隐式 `self`），但形参要显式列出。
 
-**类型注解在运行时校验**：`fun (x: int)` 调用时检查实参类型，类型名不存在则报
-`未知类型 X`，不匹配报 `参数 x 期望 int，得到 str`。内建类型名大小写不敏感
-（`int` / `Int`、`str` / `String` 等价），也可写已定义的类名（含点分）。
+**类型注解在运行时校验**：`fun (x: Number)` 调用时检查实参类型，类型名不存在则报
+`未知类型 X（参数 x）`，不匹配报 `参数 x 期望 Number，得到 String`。
+
+| 类型 | 对应值 |
+| --- | --- |
+| `String` | `'文本'`、`f'…{expr}…'` |
+| `Number` | `1`、`3.14`、`0xFF` |
+| `Bool` | `true` / `false` |
+| `Tuple` | `$(1, 'two')` |
+| `List` | `$[1, 2]` |
+| `Dict` | `${a: 1}` |
+| `Void` | `null`（值 `null`，类型 `Void`） |
+| `Object` | 所有实例的根（除 `Void` 外都算） |
+| `Class` | 类本身，如 `Vec` |
+| `Func` | 函数 / 原生函数 |
+
+内建类型名大小写不敏感（`String` / `string`、`Number` / `number` 等价），也可写已定义的类名（含点分）。
+`List` 与 `Tuple` 严格区分：`$[...]` 是 `List`，`$(...)` 是 `Tuple`。
 
 `a[0]`、`a[1:2]` 仍是下标与切片（没有 `$`）。
 
@@ -188,7 +203,7 @@ if let x = 1 { 1; };                     # 条件里放声明（语法合法，�
 | 规则 | 允许的内容 | 用在哪 |
 | --- | --- | --- |
 | `literal` | 标量字面量（数字/字符串/布尔/null，可带正负号） | 枚举值 |
-| `typeRef` | 类型名，可点分（`int`、`qq.Message`） | `let a: int`、`fun (x): int`、类继承 |
+| `typeRef` | 类型名，可点分（`Number`、`qq.Message`） | `let a: Number`、`fun (x): Number`、类继承 |
 | `lvalue` | 可写目标：标识符 + 成员/下标链（`a`、`a.b`、`a[0].c`） | 赋值左侧 |
 | `declExpr` | `let` / `const` / `fun` / `class` / `enum` / `struct` | 文档与工具识别（语法上都在 `expr` 里） |
 | `controlExpr` | `if` / `while` / `do-while` / `for` / `foreach` / `switch` / `try` / `return` / `break` / `continue` | 同上 |

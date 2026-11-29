@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.6
+
+- 类型名跟进语言规范：`String` / `Number` / `Bool` / `Tuple` / `List` / `Dict` / `Void` /
+  `Object` / `Class` / `Func`（高亮 + 补全列表）
+
+
 ## 0.3.5
 
 - 片段同步新语义：`class` 模板用 `fun (self, v)` 与 `$str$ = fun (self)`，新增 `method` 片段

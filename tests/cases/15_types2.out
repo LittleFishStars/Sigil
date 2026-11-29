@@ -1,0 +1,11 @@
+(1, 2)
+(1, 2)
+[1]
+<Vec 实例>
+<class Vec>
+<fun pf>
+null
+错误：参数 v 期望 Tuple，得到 List
+错误：参数 v 期望 List，得到 Tuple
+错误：参数 v 期望 Void，得到 Number
+// tests/cases/15_types2.sig => (1, 2)

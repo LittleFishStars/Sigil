@@ -278,7 +278,7 @@
       "patterns": [
         {
           "name": "support.type.sigil",
-          "match": "(?<=:)\\s*(int|str|bool|null|any|list|dict|tuple|number)\\b"
+          "match": "(?<=:)\\s*(String|Number|Bool|Tuple|List|Dict|Void|Object|Class|Func|int|str|bool|null|any|list|dict|tuple|number)\\b"
         },
         {
           "name": "support.type.class.sigil",

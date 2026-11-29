@@ -278,7 +278,8 @@ static std::string lowerName(const std::string &s) {
 static bool isBuiltinType(const std::string &lower) {
 	static const std::set<std::string> builtin = {
 		"any", "int", "number", "float", "str", "string", "bool", "null",
-		"list", "array", "dict", "map", "tuple", "fun", "function", "callable", "object",
+		"list", "array", "dict", "map", "tuple", "fun", "function", "callable", "func",
+		"object", "class", "void", "nil", "none",
 	};
 	return builtin.count(lower) > 0;
 }
@@ -311,16 +312,26 @@ static bool isInstanceOf(const std::shared_ptr<InstV> &inst, const std::shared_p
 bool Interp::valueMatchesType(const std::string &typeNameRaw, const V &v) {
 	const std::string typeName = isBuiltinType(lowerName(typeNameRaw)) ? lowerName(typeNameRaw) : typeNameRaw;
 	if (typeName == "any" || typeName.empty()) return true;
+	if (typeName == "void" || typeName == "nil" || typeName == "none")
+		return std::dynamic_pointer_cast<NullV>(v) != nullptr;
 	if (typeName == "int" || typeName == "number" || typeName == "float")
 		return std::dynamic_pointer_cast<NumV>(v) != nullptr;
 	if (typeName == "str" || typeName == "string") return std::dynamic_pointer_cast<StrV>(v) != nullptr;
 	if (typeName == "bool") return std::dynamic_pointer_cast<BoolV>(v) != nullptr;
 	if (typeName == "null") return std::dynamic_pointer_cast<NullV>(v) != nullptr;
-	if (typeName == "list" || typeName == "array" || typeName == "tuple")
-		return std::dynamic_pointer_cast<ListV>(v) != nullptr;
+	if (typeName == "list" || typeName == "array") {
+		auto l = std::dynamic_pointer_cast<ListV>(v);
+		return l && !l->isTuple;
+	}
+	if (typeName == "tuple") {
+		auto l = std::dynamic_pointer_cast<ListV>(v);
+		return l && l->isTuple;
+	}
 	if (typeName == "dict" || typeName == "map") return std::dynamic_pointer_cast<DictV>(v) != nullptr;
-	if (typeName == "fun" || typeName == "function" || typeName == "callable")
+	if (typeName == "fun" || typeName == "function" || typeName == "callable" || typeName == "func")
 		return std::dynamic_pointer_cast<FuncV>(v) != nullptr || std::dynamic_pointer_cast<NativeV>(v) != nullptr;
+	if (typeName == "class") return std::dynamic_pointer_cast<ClassV>(v) != nullptr;
+	// Object 是所有实例的根：除 Void 之外的值都算
 	if (typeName == "object") return v && !std::dynamic_pointer_cast<NullV>(v);
 	auto cls = std::dynamic_pointer_cast<ClassV>(lookupPath(typeName));
 	if (!cls) return false;
@@ -548,7 +559,7 @@ std::any Interp::visitListExpr(SigilCore::ListExprContext *ctx) {
 std::any Interp::visitTupleExpr(SigilCore::TupleExprContext *ctx) {
 	std::vector<V> items;
 	for (auto *e : ctx->tuple()->expr()) items.push_back(eval(e));
-	return V(vlist(items));
+	return V(vtuple(items));
 }
 static V keyValue(Interp &it, SigilCore::PairContext *p);
 
@@ -562,7 +573,6 @@ std::any Interp::visitDictExpr(SigilCore::DictExprContext *ctx) {
 		} catch (const SigilThrow &) {
 			key = vstr(exprs[0]->getText()); // ${a: 1} 里的裸名字当字符串键
 		}
-		d->setAttr("", vnull()); // 占位，下面直接 set
 		std::dynamic_pointer_cast<DictV>(d)->set(key, eval(exprs[1]));
 	}
 	return V(d);
@@ -618,6 +628,11 @@ V Interp::declVars(SigilCore::LetExpressionContext *ctx, bool isConst) {
 	V last = vnull();
 	for (size_t i = 0; i < names.size(); i++) {
 		last = eval(inits[i]);
+		// let Vec = class (...) { } → 用变量名给匿名类命名（否则显示成 class）
+		if (auto cls = std::dynamic_pointer_cast<ClassV>(last))
+			if (cls->name == "class" || cls->name.empty()) cls->name = names[i];
+		if (auto fn = std::dynamic_pointer_cast<FuncV>(last))
+			if (fn->name.empty()) fn->name = names[i];
 		scope_->declare(names[i], last, isConst);
 	}
 	return last;

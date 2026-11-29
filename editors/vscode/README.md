@@ -22,7 +22,7 @@ cd editors/vscode
 npm install
 npm run compile
 npx @vscode/vsce package --no-dependencies
-code --install-extension sigil-0.3.5.vsix
+code --install-extension sigil-0.3.6.vsix
 ```
 
 ```bash
@@ -58,6 +58,7 @@ npm install && npm run compile
 
 | 版本 | 内容 |
 | --- | --- |
+| 0.3.6 | 类型名跟进规范：`String`/`Number`/`Bool`/`Tuple`/`List`/`Dict`/`Void`/`Object`/`Class`/`Func` |
 | 0.3.5 | 片段跟进「方法第一个形参是 self」；新增 `method` 片段 |
 | 0.3.4 | f-string 插值部分单独着色（`{name}` 内按代码高亮） |
 | 0.3.3 | 魔法名改深紫 `#9C27B0` |

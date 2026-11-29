@@ -27,7 +27,7 @@ struct Value {
 
 struct NullV : Value {
 	static V make();
-	std::string typeName() const override { return "null"; }
+	std::string typeName() const override { return "Void"; }
 	std::string str() const override { return "null"; }
 	bool truthy() const override { return false; }
 	bool equals(const V &o) const override { return dynamic_cast<NullV *>(o.get()) != nullptr; }
@@ -36,7 +36,7 @@ struct NullV : Value {
 struct BoolV : Value {
 	explicit BoolV(bool b) : value(b) {}
 	bool value;
-	std::string typeName() const override { return "bool"; }
+	std::string typeName() const override { return "Bool"; }
 	std::string str() const override { return value ? "true" : "false"; }
 	bool truthy() const override { return value; }
 	bool equals(const V &o) const override;
@@ -45,7 +45,7 @@ struct BoolV : Value {
 struct NumV : Value {
 	explicit NumV(double n) : value(n) {}
 	double value;
-	std::string typeName() const override { return "number"; }
+	std::string typeName() const override { return "Number"; }
 	std::string str() const override;
 	bool truthy() const override { return value != 0; }
 	bool equals(const V &o) const override;
@@ -54,7 +54,7 @@ struct NumV : Value {
 struct StrV : Value {
 	explicit StrV(std::string s) : value(std::move(s)) {}
 	std::string value;
-	std::string typeName() const override { return "string"; }
+	std::string typeName() const override { return "String"; }
 	std::string str() const override { return value; }
 	std::string repr() const override;
 	bool truthy() const override { return !value.empty(); }
@@ -63,7 +63,8 @@ struct StrV : Value {
 
 struct ListV : Value {
 	std::vector<V> items;
-	std::string typeName() const override { return "list"; }
+	bool isTuple = false; // $() 字面量 → Tuple，$[] → List
+	std::string typeName() const override { return isTuple ? "Tuple" : "List"; }
 	std::string str() const override;
 	bool truthy() const override { return !items.empty(); }
 	bool equals(const V &o) const override;
@@ -73,7 +74,7 @@ struct DictV : Value {
 	std::vector<std::pair<V, V>> entries;
 	V get(const V &key) const;
 	void set(const V &key, V value);
-	std::string typeName() const override { return "dict"; }
+	std::string typeName() const override { return "Dict"; }
 	std::string str() const override;
 	bool truthy() const override { return !entries.empty(); }
 	V getAttr(const std::string &name) override;
@@ -99,7 +100,7 @@ struct FuncV : Value {
 	bool isMethod = false;
 	std::shared_ptr<Scope> closure; // 声明处作用域
 	std::function<V(const std::vector<V> &, const std::map<std::string, V> &, V self)> impl;
-	std::string typeName() const override { return "function"; }
+	std::string typeName() const override { return "Func"; }
 	std::string str() const override { return "<fun " + (name.empty() ? std::string("匿名") : name) + ">"; }
 	bool callable() const override { return true; }
 };
@@ -107,7 +108,7 @@ struct FuncV : Value {
 struct NativeV : Value {
 	std::string name;
 	std::function<V(const std::vector<V> &, const std::map<std::string, V> &)> impl;
-	std::string typeName() const override { return "native"; }
+	std::string typeName() const override { return "Func"; }
 	std::string str() const override { return "<native " + name + ">"; }
 	bool callable() const override { return true; }
 };
@@ -120,7 +121,7 @@ struct ClassV : Value {
 	std::vector<std::string> structFields;
 	V lookup(const std::string &n) const;
 	bool extends(const std::shared_ptr<ClassV> &base) const;
-	std::string typeName() const override { return "class"; }
+	std::string typeName() const override { return "Class"; }
 	std::string str() const override { return "<class " + name + ">"; }
 	V getAttr(const std::string &n) override { return lookup(n); }
 	void setAttr(const std::string &n, V v) override { fields[n] = v; }
@@ -144,6 +145,7 @@ V vbool(bool b);
 V vnum(double n);
 V vstr(std::string s);
 V vlist(std::vector<V> items = {});
+V vtuple(std::vector<V> items = {});
 V vdict();
 V vfunc(ParamSpec spec, std::string name, bool isMethod,
         std::function<V(const std::vector<V> &, const std::map<std::string, V> &, V)> impl);

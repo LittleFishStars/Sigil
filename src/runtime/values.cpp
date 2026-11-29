@@ -55,7 +55,10 @@ std::string joinRepr(const std::vector<V> &items) {
 	return out;
 }
 
-std::string ListV::str() const { return "[" + joinRepr(items) + "]"; }
+std::string ListV::str() const {
+	const std::string inner = joinRepr(items);
+	return isTuple ? "(" + inner + ")" : "[" + inner + "]";
+}
 
 bool ListV::equals(const V &o) const {
 	auto l = std::dynamic_pointer_cast<ListV>(o);
@@ -134,9 +137,16 @@ V vbool(bool b) { return std::make_shared<BoolV>(b); }
 V vnum(double n) { return std::make_shared<NumV>(n); }
 V vstr(std::string s) { return std::make_shared<StrV>(std::move(s)); }
 V vlist(std::vector<V> items) {
-	auto l = std::make_shared<ListV>();
-	l->items = std::move(items);
-	return l;
+	auto v = std::make_shared<ListV>();
+	v->items = std::move(items);
+	return v;
+}
+
+V vtuple(std::vector<V> items) {
+	auto v = std::make_shared<ListV>();
+	v->items = std::move(items);
+	v->isTuple = true;
+	return v;
 }
 V vdict() { return std::make_shared<DictV>(); }
 V vfunc(ParamSpec spec, std::string name, bool isMethod,

@@ -113,7 +113,7 @@ class SigilCompletionProvider implements vscode.CompletionItemProvider {
 
 		// 头文件（.sigh）：补类型名
 		if (document.languageId === "sigil-header") {
-			for (const t of ["int", "str", "bool", "null", "any", "list", "dict"]) {
+			for (const t of ["String", "Number", "Bool", "Tuple", "List", "Dict", "Void", "Object", "Class", "Func", "any"]) {
 				push(t, vscode.CompletionItemKind.TypeParameter, "类型名");
 			}
 		}
