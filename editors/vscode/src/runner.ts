@@ -150,6 +150,26 @@ export function stop() {
 	}, 2000);
 }
 
+/** 调解释器格式化源码；失败返回 null（不破坏文件） */
+export function runFormat(source: string, indentWidth: number, useTabs: boolean): Promise<string | null> {
+	return new Promise((resolve) => {
+		const { cmd } = findInterpreter();
+		const args = ["--format", "--indent", String(Math.max(1, indentWidth))];
+		if (useTabs) args.push("--tabs");
+		const proc = cp.spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"] });
+		let out = "";
+		let err = "";
+		proc.stdout?.on("data", (d: Buffer) => (out += d.toString()));
+		proc.stderr?.on("data", (d: Buffer) => (err += d.toString()));
+		proc.on("error", () => resolve(null));
+		proc.on("close", (code) => {
+			if (code !== 0 || !out.trim() || err.trim()) resolve(null);
+			else resolve(out);
+		});
+		proc.stdin?.end(source);
+	});
+}
+
 /** 在工作区跑 cmake 构建解释器（需要 src/CMakeLists.txt） */
 export function build() {
 	const folder = vscode.workspace.workspaceFolders?.[0];

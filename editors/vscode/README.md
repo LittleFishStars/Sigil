@@ -12,6 +12,7 @@ Sigil（符印语）的编辑器支持：**语法高亮** + **智能补全** + *
 | 悬停 | 关键字 / 魔法名 / 内置导出各一句说明 |
 | 片段 | `when` `main` `fun` `class` `enum` `struct` `for` `foreach` `try` `switch` |
 | 编辑辅助 | 注释 `#` / `## ##`、括号自动配对、`{}` 缩进、`###` 折叠 |
+| 格式化 | `Shift+Alt+F` / 右键「格式化文件」；保存时格式化需在设置里开 `editor.formatOnSave` |
 | 运行 | `Ctrl+F5` 跑当前文件、带参数运行、跑选中片段、停止、构建解释器；输出在「Sigil」面板 |
 
 ## 安装
@@ -22,7 +23,7 @@ cd editors/vscode
 npm install
 npm run compile
 npx @vscode/vsce package --no-dependencies
-code --install-extension sigil-0.4.5.vsix
+code --install-extension sigil-0.5.0.vsix
 ```
 
 ```bash
@@ -58,6 +59,7 @@ npm install && npm run compile
 
 | 版本 | 内容 |
 | --- | --- |
+| 0.5.0 | 格式化：`Shift+Alt+F`，由 `sigil-cpp --format` 解析后重排（幂等、保留注释与空行） |
 | 0.4.5 | 输入即弹候选（默认开 quickSuggestions，关闭时自动补偿触发） |
 | 0.4.4 | 关键字补全带骨架（18 个可展开片段）+ 排序优先 |
 | 0.4.3 | 普通注释压暗（`#5A7050`），文档 tag 仍亮青 |

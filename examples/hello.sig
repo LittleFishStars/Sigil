@@ -48,4 +48,9 @@ try {
 
 label;
 
-for let i = 0; i < n; i++ {  };
+let x = 2;
+@print( switch x {
+    case 1: 'one';
+    case 2: 'two';
+    default: 'other';
+}; );

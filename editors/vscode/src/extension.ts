@@ -5,6 +5,7 @@
 import * as vscode from "vscode";
 import { build, runActiveFile, runSelection, runWithArgs, stop } from "./runner";
 import { SigilSemanticTokensProvider, legend } from "./semantic";
+import { SigilFormatterProvider } from "./formatter";
 
 const KEYWORDS: Array<[string, string, string?]> = [
 	["let", "声明变量（可只声明不赋值）", "let ${1:name} = ${2:value};"],
@@ -173,8 +174,14 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand("sigil.runSelection", () => runSelection()),
 		vscode.commands.registerCommand("sigil.stop", () => stop()),
 		vscode.commands.registerCommand("sigil.build", () => build()),
+		vscode.commands.registerCommand("sigil.format", () =>
+			vscode.commands.executeCommand("editor.action.formatDocument"),
+		),
 		// 语义高亮：由解释器解析后返回 token 流（比 TextMate 正则准确，注释里的代码不会被高亮）
 		vscode.languages.registerDocumentSemanticTokensProvider(selector, new SigilSemanticTokensProvider(), legend),
+		// 格式化：Shift+Alt+F / 保存时格式化，走 sigil-cpp --format
+		vscode.languages.registerDocumentFormattingEditProvider(selector, new SigilFormatterProvider()),
+		vscode.languages.registerDocumentRangeFormattingEditProvider(selector, new SigilFormatterProvider()),
 	);
 
 	/* 输入即弹候选兜底：若用户的 editor.quickSuggestions 被关掉，就在输入标识符字符后手动触发一次 */

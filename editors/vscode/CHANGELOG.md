@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0
+
+- **格式化**：`Shift+Alt+F` 或右键「格式化文件」，保存时格式化也走同一实现
+- 格式化不是正则重排，而是解释器 `sigil-cpp --format`：词法 + 语法树决定哪里换行、几层缩进，
+  只有 block 才换行（`${}` 字典、`$[]` 列表保持紧凑），层标签 `<outer>` 紧贴，
+  `*rest` / `**named` 不加空格，`} else {` 同行；保留原文空行分段
+- 解析失败时原样返回，不会把写坏的代码"格式化"得更坏；输出保证幂等
+- 新增命令 `Sigil: 格式化文件`，并把 `[sigil]` 的 `editor.defaultFormatter` 指向本插件
+- 语言侧新增 `scripts/test-format.sh`：对全部示例与用例做「格式化 → 幂等 → 仍可运行」回归
+
+
 ## 0.4.5
 
 - **输入即弹候选**：`configurationDefaults` 里默认打开 `editor.quickSuggestions`（other: on）、

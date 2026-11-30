@@ -2,7 +2,7 @@
   "name": "sigil-lang",
   "displayName": "Sigil",
   "description": "Sigil（符印语）语法高亮与智能补全",
-  "version": "0.4.5",
+  "version": "0.5.0",
   "publisher": "sigil-lang",
   "license": "MIT",
   "engines": {
@@ -317,7 +317,11 @@
       },
       "editor.quickSuggestionsDelay": 10,
       "editor.suggestOnTriggerCharacters": true,
-      "editor.suggest.showKeywords": true
+      "editor.suggest.showKeywords": true,
+      "[sigil]": {
+        "editor.defaultFormatter": "sigil-lang.sigil-lang",
+        "editor.formatOnSave": false
+      }
     },
     "commands": [
       {
@@ -348,6 +352,12 @@
         "title": "构建解释器",
         "category": "Sigil",
         "icon": "$(tools)"
+      },
+      {
+        "command": "sigil.format",
+        "title": "格式化文件",
+        "category": "Sigil",
+        "icon": "$(symbol-namespace)"
       }
     ],
     "menus": {
@@ -378,6 +388,11 @@
           "command": "sigil.runSelection",
           "when": "editorHasSelection && resourceLangId == sigil",
           "group": "navigation@3"
+        },
+        {
+          "command": "sigil.format",
+          "when": "resourceLangId == sigil",
+          "group": "navigation@4"
         }
       ],
       "explorer/context": [
@@ -398,6 +413,11 @@
         "command": "sigil.stop",
         "key": "shift+f5",
         "when": "sigil.running"
+      },
+      {
+        "command": "sigil.format",
+        "key": "shift+alt+f",
+        "when": "resourceLangId == sigil"
       }
     ],
     "configuration": {

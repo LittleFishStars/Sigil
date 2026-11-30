@@ -1,5 +1,6 @@
 #include "runtime/interp.hpp"
 #include "runtime/tokens.hpp"
+#include "runtime/format.hpp"
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -53,6 +54,32 @@ int main(int argc, char **argv) {
 			src = ss.str();
 		}
 		sigil::printTokens(src);
+		return 0;
+	}
+	// --format [--indent N] [--tabs] [文件]：格式化（默认读 stdin）
+	if (std::string(argv[1]) == "--format") {
+		int indentWidth = 4;
+		bool useTabs = false;
+		std::string path;
+		for (int i = 2; i < argc; i++) {
+			const std::string a = argv[i];
+			if (a == "--indent" && i + 1 < argc) indentWidth = std::atoi(argv[++i]);
+			else if (a == "--tabs") useTabs = true;
+			else path = a;
+		}
+		std::string src;
+		if (!path.empty()) {
+			std::ifstream f(path);
+			if (!f) { std::cerr << "读不了文件 " << path << std::endl; return 2; }
+			std::stringstream ss;
+			ss << f.rdbuf();
+			src = ss.str();
+		} else {
+			std::stringstream ss;
+			ss << std::cin.rdbuf();
+			src = ss.str();
+		}
+		std::cout << sigil::formatSource(src, indentWidth, useTabs);
 		return 0;
 	}
 	std::ifstream in(argv[1]);
