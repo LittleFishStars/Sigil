@@ -1,0 +1,7 @@
+{
+	"InstallScripts" : 
+	[
+		"/home/ylxc/Projects/Sigil/build-static/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

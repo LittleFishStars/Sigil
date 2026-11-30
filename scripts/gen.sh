@@ -9,8 +9,12 @@ set -euo pipefail
 VERSION="4.13.2"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 JAR="${ANTLR_JAR:-$HOME/.local/share/antlr/antlr-${VERSION}-complete.jar}"
+# 有些发行版把 antlr 拆成多个 jar，只能通过系统命令调用（如 Debian 的 /usr/bin/antlr4）。
+# 设 ANTLR_BIN 后就不用 java -jar。
+ANTLR_BIN="${ANTLR_BIN:-}"
 
 ensure_jar() {
+	[ -n "$ANTLR_BIN" ] && return
 	[ -f "$JAR" ] && return
 	echo "下载 ANTLR $VERSION …" >&2
 	mkdir -p "$(dirname "$JAR")"
@@ -50,7 +54,11 @@ if [ "$LANG_NAME" != "Cpp" ]; then
 fi
 
 gen() { # $1 = grammar 文件名，$2 = 额外 ANTLR 参数
-	java -jar "$JAR" ${2:-} -o "$OUT" -lib "$WORK" "$WORK/$1"
+	if [ -n "$ANTLR_BIN" ]; then
+		"$ANTLR_BIN" ${2:-} -o "$OUT" -lib "$WORK" "$WORK/$1"
+	else
+		java -jar "$JAR" ${2:-} -o "$OUT" -lib "$WORK" "$WORK/$1"
+	fi
 }
 
 # 顺序有讲究：先词法（产出 .tokens），再主语法（读 tokenVocab），最后独立的头文件语言。

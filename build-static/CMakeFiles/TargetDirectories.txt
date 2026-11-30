@@ -1,0 +1,3 @@
+/home/ylxc/Projects/Sigil/build-static/CMakeFiles/sigil-cpp.dir
+/home/ylxc/Projects/Sigil/build-static/CMakeFiles/edit_cache.dir
+/home/ylxc/Projects/Sigil/build-static/CMakeFiles/rebuild_cache.dir
