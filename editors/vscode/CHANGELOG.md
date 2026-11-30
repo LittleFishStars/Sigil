@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.4
+
+- 补全前的关键字现在带骨架，选中即展开：`let` / `const` / `fun` / `class` / `enum` / `struct` /
+  `if` / `while` / `do` / `for` / `foreach` / `switch` / `try` / `throw` / `when` / `import` /
+  `include` / `return`（共 18 个可展开片段），纯关键词（`else` `in` `is` `case` 等）仍为 Keyword 项
+- 关键字项加 `sortText`，稳定排在变量与内置导出之前
+- 片段文件精简为组合型（`if` 多分支、`try/finally`、`switch` 多分支、`let:` 带类型、`fun:` 带类型、
+  `魔法名`、`方法`、`when @main` 等），避免与补全列表重复
+- 若列表里看不到关键字：检查 `editor.suggest.showKeywords`（VS Code 设置）是否被关掉
+
+
 ## 0.4.3
 
 - 普通注释（`#` / `##` / `###` 正文）颜色压暗一档：`#6A9955` → `#5A7050`，

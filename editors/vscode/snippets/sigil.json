@@ -17,78 +17,6 @@
     ],
     "description": "程序入口"
   },
-  "函数": {
-    "prefix": "fun",
-    "body": [
-      "let ${1:name} = fun (${2:x}) {",
-      "\t${3:x}",
-      "};"
-    ],
-    "description": "定义函数"
-  },
-  "类": {
-    "prefix": "class",
-    "body": [
-      "let ${1:name} = class (Object) {",
-      "\tlet $init$ = fun (self, ${2:v}) { self.${3:x} = ${2:v} };",
-      "\tlet $str$ = fun (self) { f'${1:name}(${3:x})' };",
-      "};"
-    ],
-    "description": "定义类"
-  },
-  "枚举": {
-    "prefix": "enum",
-    "body": [
-      "let ${1:name} = enum { ${2:A}, ${3:B} };"
-    ],
-    "description": "定义枚举"
-  },
-  "结构体": {
-    "prefix": "struct",
-    "body": [
-      "let ${1:name} = struct { ${2:x}: int; };"
-    ],
-    "description": "定义结构体"
-  },
-  "for 循环": {
-    "prefix": "for",
-    "body": [
-      "for let ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++ {",
-      "\t${3:i}",
-      "};"
-    ],
-    "description": "三段式循环"
-  },
-  "foreach": {
-    "prefix": "foreach",
-    "body": [
-      "foreach ${1:v} in ${2:list} {",
-      "\t${3:v}",
-      "};"
-    ],
-    "description": "遍历"
-  },
-  "try": {
-    "prefix": "try",
-    "body": [
-      "try {",
-      "\t${1:throw 'boom';}",
-      "} catch (e) {",
-      "\t${2:@print(e.message);}",
-      "};"
-    ],
-    "description": "异常处理"
-  },
-  "switch": {
-    "prefix": "switch",
-    "body": [
-      "switch ${1:x} {",
-      "\tcase ${2:1}: ${3:'one'};",
-      "\tdefault: ${4:'other'};",
-      "};"
-    ],
-    "description": "分支"
-  },
   "方法": {
     "prefix": "method",
     "body": [
@@ -97,5 +25,93 @@
       "};"
     ],
     "description": "类方法（第一个形参自动接收实例）"
+  },
+  "if 多分支": {
+    "prefix": "elif",
+    "body": [
+      "if ${1:c1} {",
+      "\t${2:a}",
+      "} else if ${3:c2} {",
+      "\t${4:b}",
+      "} else {",
+      "\t${5:c}",
+      "};"
+    ],
+    "description": "if / else if / else"
+  },
+  "let 带类型": {
+    "prefix": "let:",
+    "body": [
+      "let ${1:name}: ${2:Number} = ${3:value};"
+    ],
+    "description": "带类型注解的声明"
+  },
+  "fun 带类型": {
+    "prefix": "fun:",
+    "body": [
+      "let ${1:name} = fun (${2:x}: ${3:Number}): ${4:Number} {",
+      "\t${5:x}",
+      "};"
+    ],
+    "description": "带参数/返回类型注解的函数"
+  },
+  "switch 多分支": {
+    "prefix": "switch",
+    "body": [
+      "switch ${1:x} {",
+      "\tcase ${2:1}: ${3:'one'};",
+      "\tcase ${4:2}: ${5:'two'};",
+      "\tdefault: ${6:'other'};",
+      "};"
+    ],
+    "description": "分支"
+  },
+  "try/finally": {
+    "prefix": "tryf",
+    "body": [
+      "try {",
+      "\t${1:risky();}",
+      "} catch (e) {",
+      "\t${2:@print(e.message);}",
+      "} finally {",
+      "\t${3:@log('done');}",
+      "};"
+    ],
+    "description": "try / catch / finally"
+  },
+  "import": {
+    "prefix": "import",
+    "body": [
+      "let ${1:mod} = import '${2:lib.sig}';"
+    ],
+    "description": "导入模块"
+  },
+  "include": {
+    "prefix": "include",
+    "body": [
+      "include '${1:qq.sigh}';"
+    ],
+    "description": "引入头文件"
+  },
+  "enum 带值": {
+    "prefix": "enum",
+    "body": [
+      "let ${1:Name} = enum { ${2:A} = ${3:1}, ${4:B} };"
+    ],
+    "description": "枚举"
+  },
+  "struct 多字段": {
+    "prefix": "struct",
+    "body": [
+      "let ${1:Point} = struct { ${2:x}: ${3:Number}; ${4:y}: ${5:Number}; };"
+    ],
+    "description": "结构体"
+  },
+  "魔法名": {
+    "prefix": "magic",
+    "body": [
+      "let $${1:add}$ = fun (self, ${2:o}) { ${3:self.x + o.x} };"
+    ],
+    "description": "运算符重载方法"
   }
 }

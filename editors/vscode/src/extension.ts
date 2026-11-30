@@ -6,36 +6,37 @@ import * as vscode from "vscode";
 import { build, runActiveFile, runSelection, runWithArgs, stop } from "./runner";
 import { SigilSemanticTokensProvider, legend } from "./semantic";
 
-const KEYWORDS: Array<[string, string]> = [
-	["let", "声明变量（可只声明不赋值）"],
-	["const", "声明常量（必须初始化）"],
-	["fun", "定义函数：fun (a, b = 1, *rest, **named) { ... }"],
-	["class", "定义类：class (Object) { ... }"],
-	["enum", "枚举：enum { A = 1, B }"],
-	["struct", "结构体：struct { x: int; }"],
-	["if", "条件（本身是表达式，有值）"],
+const KEYWORDS: Array<[string, string, string?]> = [
+	["let", "声明变量（可只声明不赋值）", "let ${1:name} = ${2:value};"],
+	["const", "声明常量（必须初始化）", "const ${1:NAME} = ${2:value};"],
+	["fun", "定义函数", "let ${1:name} = fun (${2:x}) { ${3:x} };"],
+	["class", "定义类", "let ${1:Name} = class (Object) { ${2} };"],
+	["enum", "枚举", "let ${1:Name} = enum { ${2:A}, ${3:B} };"],
+	["struct", "结构体", "let ${1:Name} = struct { ${2:x}: ${3:Number}; };"],
+	["if", "条件（本身是表达式，有值）", "if ${1:cond} { ${2:1} } else { ${3:0} }"],
 	["else", "else / else if"],
-	["while", "while 循环（支持 else）"],
-	["do", "do { } while 条件"],
-	["for", "三段式循环：for let i = 0; i < n; i++ { }"],
-	["foreach", "遍历：foreach v in $[1, 2] { }"],
+	["while", "while 循环（支持 else）", "while ${1:cond} { ${2} } else { ${3} };"],
+	["do", "do { } while 条件", "do { ${1} } while ${2:cond};"],
+	["for", "三段式循环", "for let ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++ { ${3} };"],
+	["foreach", "遍历", "foreach ${1:v} in ${2:list} { ${3} };"],
 	["in", "成员判断 / foreach 分隔符"],
 	["is", "类型判断：x is Number（右侧是类型名）"],
 	["break", "跳出循环，可带 <标签> 或 <层号>"],
 	["continue", "进入下一轮，可带 <标签> 或 <层号>"],
-	["switch", "分支"],
+	["switch", "分支", "switch ${1:x} { case ${2:1}: ${3}; default: ${4}; };"],
 	["case", "switch 分支"],
 	["default", "switch 默认分支"],
-	["try", "异常处理"],
+	["try", "异常处理", "try { ${1} } catch (e) { ${2} } finally { ${3} };"],
 	["catch", "捕获：catch (e) { }"],
 	["finally", "无论是否抛错都执行"],
-	["throw", "抛出错误值"],
-	["when", "触发器：when @名字(形参) { }"],
-	["import", "导入并返回目标程序的值"],
-	["include", "引入头文件（.sigh）"],
+	["throw", "抛出错误值", "throw ${1:'boom'};"],
+	["when", "触发器", "when @${1:name}(${2}) { ${3} };"],
+	["import", "导入并返回目标程序的值", "let ${1:mod} = import '${2:lib.sig}';"],
+	["include", "引入头文件（.sigh）", "include '${1:qq.sigh}';"],
+	["return", "返回值", "return ${1:value};"],
 	["true", "布尔真"],
 	["false", "布尔假"],
-	["null", "空值"],
+	["null", "空值（类型 Void）"],
 ];
 
 const MAGIC_NAMES = [
@@ -81,18 +82,25 @@ class SigilCompletionProvider implements vscode.CompletionItemProvider {
 		const items: vscode.CompletionItem[] = [];
 		const seen = new Set<string>();
 
-		const push = (label: string, kind: vscode.CompletionItemKind, detail?: string, doc?: string) => {
+		const push = (
+			label: string,
+			kind: vscode.CompletionItemKind,
+			detail?: string,
+			doc?: string,
+			sortGroup = "2",
+		) => {
 			if (seen.has(label)) return;
 			seen.add(label);
 			const item = new vscode.CompletionItem(label, kind);
 			item.detail = detail;
+			item.sortText = sortGroup + label; // 关键字排最前，变量/内置其次
 			if (doc) item.documentation = new vscode.MarkdownString(doc);
 			items.push(item);
 		};
 
 		// 1) 刚打了 @：内置导出 + 头文件里声明过的导出
 		if (/@[A-Za-z_]*$/.test(linePrefix)) {
-			for (const [name, doc] of BUILTINS) push(name, vscode.CompletionItemKind.Function, "内置导出", doc);
+			for (const [name, doc] of BUILTINS) push(name, vscode.CompletionItemKind.Function, "内置导出", doc, "1");
 			const headerRe = /@([A-Za-z_][A-Za-z0-9_.]*)\s*\(/g;
 			const text = document.getText();
 			let m: RegExpExecArray | null;
@@ -109,9 +117,22 @@ class SigilCompletionProvider implements vscode.CompletionItemProvider {
 		}
 
 		// 3) 普通补全：关键字 + 文档符号 + 内置
-		for (const [kw, doc] of KEYWORDS) push(kw, vscode.CompletionItemKind.Keyword, "关键字", doc);
-		for (const [name, kind] of collectSymbols(document.getText())) push(name, kind, "本文档定义");
-		for (const [name, doc] of BUILTINS) push(name, vscode.CompletionItemKind.Function, "内置导出", doc);
+		for (const [kw, doc, template] of KEYWORDS) {
+			if (template) {
+				if (seen.has(kw)) continue;
+				seen.add(kw);
+				const item = new vscode.CompletionItem(kw, vscode.CompletionItemKind.Snippet);
+				item.insertText = new vscode.SnippetString(template);
+				item.detail = "关键字 / 片段";
+				item.sortText = "0" + kw;
+				item.documentation = new vscode.MarkdownString(doc);
+				items.push(item);
+			} else {
+				push(kw, vscode.CompletionItemKind.Keyword, "关键字", doc, "0");
+			}
+		}
+		for (const [name, kind] of collectSymbols(document.getText())) push(name, kind, "本文档定义", undefined, "1");
+		for (const [name, doc] of BUILTINS) push(name, vscode.CompletionItemKind.Function, "内置导出", doc, "1");
 
 		// 头文件（.sigh）：补类型名
 		if (document.languageId === "sigil-header") {
