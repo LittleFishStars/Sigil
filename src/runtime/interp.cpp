@@ -1285,6 +1285,14 @@ std::any Interp::visitTriggerExpr(SigilCore::TriggerExprContext *ctx) {
 	return V(vnull());
 }
 
+V Interp::triggerByName(const std::string &name, const std::vector<V> &args) {
+	auto it = host_->triggers.find(name);
+	if (it == host_->triggers.end()) return vnull();
+	V last = vnull();
+	for (auto &tr : it->second) last = invokeTrigger(tr, args);
+	return last;
+}
+
 V Interp::invokeTrigger(const Trigger &tr, const std::vector<V> &args) {
 	auto local = std::make_shared<Scope>(tr.closure);
 	for (size_t i = 0; i < tr.params.size(); i++)

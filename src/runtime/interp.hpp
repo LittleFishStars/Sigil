@@ -115,6 +115,8 @@ public:
 	explicit Interp(std::shared_ptr<Host> host, ScopeP sharedGlobals = nullptr);
 	/** 共享的全局作用域（多 worker 时复用同一份，变量读写已加锁） */
 	ScopeP globals() const { return globals_; }
+	/** 按名字执行触发器（@main 等），没有注册返回 null */
+	V triggerByName(const std::string &name, const std::vector<V> &args);
 	/** 执行一个触发器（事件驱动），当前 Interp 的 scope_ 会被切到触发器声明处 */
 	V invokeTrigger(const Trigger &tr, const std::vector<V> &args);
 	V run(const std::string &source, const std::string &filename = "<source>",

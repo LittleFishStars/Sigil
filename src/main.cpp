@@ -59,7 +59,7 @@ int main(int argc, char **argv) {
 	}
 	// --serve <文件>：常驻宿主模式（@导出 走 stdout RPC，事件走 stdin）
 	if (std::string(argv[1]) == "--serve" && argc >= 3) {
-		int workers = 4;
+		int workers = 16; // 同时执行的 事件线程上限
 		long maxSteps = 0;
 		for (int i = 3; i < argc; i++) {
 			if (std::string(argv[i]) == "--workers" && i + 1 < argc) workers = std::atoi(argv[++i]);

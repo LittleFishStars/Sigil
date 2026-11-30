@@ -7,7 +7,10 @@
 #include <iostream>
 #include <mutex>
 #include <sstream>
+#include <future>
 #include <thread>
+#include <chrono>
+#include <algorithm>
 
 namespace sigil {
 
@@ -160,16 +163,12 @@ std::string toJson(const V &v) {
 }
 
 int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::string &source,
-             const std::string &filename, int workers, long maxSteps) {
+             const std::string &filename, int maxConcurrency, long maxSteps) {
 	(void)interp;
 	(void)host;
-	workers = std::max(1, workers);
-	std::atomic<bool> stop{false};
-	std::vector<std::unique_ptr<Worker>> pool;
-	pool.reserve((size_t)workers);
+	if (maxConcurrency <= 0) maxConcurrency = 16;
 
-	// 所有 worker 共享同一个 Host（同一份触发器表）与同一个全局作用域；
-	// worker 0 负责把脚本跑一遍（产生声明、@main、Object 类），其余 worker 直接复用。
+	// 所有线程共享同一个 Host（触发器表）与同一份全局作用域
 	auto sharedHost = std::make_shared<Host>();
 	sharedHost->fallback = [](const std::string &name, const std::vector<V> &args,
 	                          const std::map<std::string, V> &) -> V {
@@ -183,63 +182,35 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 		return vnull();
 	};
 
-	std::shared_ptr<Scope> sharedGlobals;
-	for (int i = 0; i < workers; i++) {
-		auto w = std::make_unique<Worker>();
-		w->globalStop = &stop;
-		w->host = sharedHost;
-		w->interp = std::make_unique<Interp>(sharedHost, sharedGlobals);
-		if (maxSteps > 0) w->interp->setMaxSteps(maxSteps);
-		if (i == 0) {
-			try {
-				sharedGlobals = w->interp->globals();
-				w->interp->run(source, filename);
-			} catch (const SigilThrow &e) {
-				emitLine("{\"error\":\"" + jsonEscape(e.message) + "\"}");
-				return 1;
-			}
-			if (w->interp->quit()) return 0;
-		} else {
-			sharedGlobals = w->interp->globals(); // 复用同一份全局
-		}
-		pool.push_back(std::move(w));
+	// ① 启动：主线程扫描整个脚本，只做声明与触发器注册
+	Interp mainInterp(sharedHost);
+	if (maxSteps > 0) mainInterp.setMaxSteps(maxSteps);
+	try {
+		mainInterp.runDeclarations(source, filename);
+	} catch (const SigilThrow &e) {
+		emitLine("{\"error\":\"" + jsonEscape(e.message) + "\"}");
+		return 1;
 	}
+	auto sharedGlobals = mainInterp.globals();
 
-	for (auto &w : pool) {
-		Worker *wp = w.get();
-		wp->th = std::thread([wp]() {
-			while (true) {
-				Event ev;
-				{
-					std::unique_lock<std::mutex> lk(wp->m);
-					wp->cv.wait(lk, [wp]() { return wp->stop || !wp->queue.empty(); });
-					if (wp->queue.empty()) {
-						if (wp->stop) return;
-						continue;
-					}
-					ev = std::move(wp->queue.front());
-					wp->queue.pop_front();
-				}
-				auto it = wp->host->triggers.find(ev.name);
-				if (it == wp->host->triggers.end()) continue;
-				for (auto &tr : it->second) {
-					wp->interp->resetSteps(); // 每个事件独立步数配额
-					try {
-						wp->interp->invokeTrigger(tr, ev.args);
-					} catch (const QuitSignal &) {
-						wp->globalStop->store(true);
-						return;
-					} catch (const SigilThrow &e) {
-						emitLine("{\"error\":\"" + jsonEscape(e.message) + "\"}");
-					}
-				}
-			}
-		});
+	// ② @main 在主线程执行（不存在就跳过）
+	try {
+		mainInterp.resetSteps();
+		mainInterp.triggerByName("main", {vlist({})});
+	} catch (const QuitSignal &) {
+		return 0;
+	} catch (const SigilThrow &e) {
+		emitLine("{\"error\":\"" + jsonEscape(e.message) + "\"}");
 	}
+	if (mainInterp.quit()) return 0;
 
-	// 主线程：读 stdin，轮询分发到各 worker（同一会话的先后顺序由宿主保证）
+	// ③ 事件循环：每个事件临时起一个线程执行（全局变量已加锁，各线程局部状态独立）
+	std::atomic<bool> stop{false};
+	std::atomic<int> running{0};
+	std::mutex outMutex;
+	std::vector<std::future<void>> tasks;
+
 	std::string line;
-	size_t next = 0;
 	while (!stop.load() && std::getline(std::cin, line)) {
 		if (line.empty()) continue;
 		Parser p(line);
@@ -269,26 +240,42 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 			}
 		}
 		if (!ok) continue;
-		// 带 key 的按哈希亲和（同一会话串行）；没带 key 的轮询
-		size_t slot;
-		if (!eventKey.empty()) slot = std::hash<std::string>{}(eventKey) % pool.size();
-		else { slot = next % pool.size(); next++; }
-		Worker *w = pool[slot].get();
-		{
-			std::lock_guard<std::mutex> lk(w->m);
-			w->queue.push_back(Event{eventName, args, eventKey});
+
+		// 并发上限：超过就先等最早的任务完成
+		if (running.load() >= maxConcurrency) {
+			if (!tasks.empty()) { tasks.front().wait(); tasks.erase(tasks.begin()); running--; }
 		}
-		w->cv.notify_one();
+		running++;
+		tasks.push_back(std::async(std::launch::async,
+		                           [sharedHost, sharedGlobals, eventName, args, maxSteps, &stop, &running]() {
+			Interp worker(sharedHost, sharedGlobals);
+			if (maxSteps > 0) worker.setMaxSteps(maxSteps);
+			auto it = sharedHost->triggers.find(eventName);
+			if (it != sharedHost->triggers.end()) {
+				for (auto &tr : it->second) {
+					worker.resetSteps(); // 每个事件独立步数配额
+					try {
+						worker.invokeTrigger(tr, args);
+					} catch (const QuitSignal &) {
+						stop.store(true);
+						break;
+					} catch (const SigilThrow &e) {
+						emitLine("{\"error\":\"" + jsonEscape(e.message) + "\"}");
+					}
+				}
+			}
+			running--;
+		}));
+
+		// 顺手回收已完成的任务，避免 vector 无限增长
+		tasks.erase(std::remove_if(tasks.begin(), tasks.end(),
+		                           [](std::future<void> &f) {
+			                           return f.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+		                           }),
+		            tasks.end());
 	}
 
-	for (auto &w : pool) {
-		{
-			std::lock_guard<std::mutex> lk(w->m);
-			w->stop = true;
-		}
-		w->cv.notify_all();
-	}
-	for (auto &w : pool) if (w->th.joinable()) w->th.join();
+	for (auto &f : tasks) f.wait();
 	return 0;
 }
 

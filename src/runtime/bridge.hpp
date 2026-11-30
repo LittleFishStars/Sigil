@@ -8,6 +8,7 @@ namespace sigil {
 std::string toJson(const V &v);
 
 /** 跑脚本并进入事件循环（stdin 每行一个 {"event":"名字","args":[...]}） */
+/** maxConcurrency：同时执行的事件线程上限 */
 int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::string &source,
-             const std::string &filename, int workers = 4, long maxSteps = 0);
+             const std::string &filename, int maxConcurrency = 16, long maxSteps = 0);
 } // namespace sigil
