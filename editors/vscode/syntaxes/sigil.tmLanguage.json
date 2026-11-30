@@ -468,7 +468,19 @@
               "include": "#numbers"
             },
             {
+              "include": "#magic"
+            },
+            {
               "include": "#operators"
+            },
+            {
+              "include": "#types"
+            },
+            {
+              "include": "#declarations"
+            },
+            {
+              "include": "#keywords"
             },
             {
               "include": "#variables"
