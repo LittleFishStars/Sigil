@@ -16,6 +16,7 @@
 | 函数 | 命名实参 `f(1, b: 2)`、默认值、两种不定长形参 `*rest` / `**named` |
 | 面向对象 | `Object` 是内建根类（实现全部默认协议），用户类自动继承它；`enum` / `struct` 是匿名值 |
 | 运算符重载 | 魔法名 `$add$` `$eq$` `$str$` … 共 37 个，固定名单（`grammar/SigilMagicLexer.g4`） |
+| 类型判断 | `x is Number` / `v is Tuple` / `c is Class`，右侧用同一套类型名 |
 | 宿主对接 | `@名字(参数…)` 调用外部能力；`when @名字(形参) { }` 注册触发器 |
 | 默认外部能力 | `@quit()` 立即结束程序；`when @main(args)` 是**程序入口**（见下） |
 | 错误处理 | `throw <expr>` / `try … catch (e) … finally` |
@@ -35,7 +36,7 @@ scripts/gen.sh   生成解析器（默认 cpp，也可用 java 等目标自测�
 scripts/test-cpp.sh  跑 tests/cases
 docs/            syntax.md（语言规格）、runtime.md（实现说明）、embedding.md（嵌入指南）
 editors/vscode/  VS Code 插件：语法高亮 + 补全（用法见该目录 README）
-examples/        hello.sig、qq.sigh
+examples/        hello.sig（能力总览）、fib.sig（斐波那契）、qq.sigh
 ```
 
 ## 快速开始

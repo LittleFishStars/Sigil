@@ -209,7 +209,7 @@
       "patterns": [
         {
           "name": "keyword.control.sigil",
-          "match": "\\b(if|else|while|do|for|foreach|in|break|continue|switch|case|default|return|throw|try|catch|finally|when)\\b"
+          "match": "\\b(if|else|while|do|for|foreach|in|is|break|continue|switch|case|default|return|throw|try|catch|finally|when)\\b"
         },
         {
           "name": "keyword.other.sigil",
@@ -283,6 +283,17 @@
         {
           "name": "support.type.class.sigil",
           "match": "(?<=:)\\s*(?:[A-Z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)*)"
+        },
+        {
+          "match": "\\b(is)(\\s+)([A-Za-z_][A-Za-z0-9_.]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.sigil"
+            },
+            "3": {
+              "name": "support.type.sigil"
+            }
+          }
         }
       ]
     },

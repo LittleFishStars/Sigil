@@ -19,6 +19,7 @@ const KEYWORDS: Array<[string, string]> = [
 	["for", "三段式循环：for let i = 0; i < n; i++ { }"],
 	["foreach", "遍历：foreach v in $[1, 2] { }"],
 	["in", "成员判断 / foreach 分隔符"],
+	["is", "类型判断：x is Number（右侧是类型名）"],
 	["break", "跳出循环，可带 <标签> 或 <层号>"],
 	["continue", "进入下一轮，可带 <标签> 或 <层号>"],
 	["switch", "分支"],

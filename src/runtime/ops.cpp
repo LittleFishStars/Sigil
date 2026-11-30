@@ -123,9 +123,9 @@ V opUnary(Interp &it, const std::string &op, V a) {
 V opIndex(Interp &it, V obj, V idx) {
 	(void)it;
 	if (auto d = std::dynamic_pointer_cast<DictV>(obj)) {
+		// 缺失的键返回 null，便于 `d[k] != null` 这类判断
 		V v = d->get(idx);
-		if (!v) throw SigilThrow{vnull(), ErrKind::Runtime, "字典里没有键 " + idx->repr()};
-		return v;
+		return v ? v : vnull();
 	}
 	if (auto l = std::dynamic_pointer_cast<ListV>(obj)) {
 		int i = (int)asNum(idx);

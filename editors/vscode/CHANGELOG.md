@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.7
+
+- 支持 `is` 运算：高亮为关键字，悬停说明「x is Number」，补全列表加入 `is`
+
+
 ## 0.3.6
 
 - 类型名跟进语言规范：`String` / `Number` / `Bool` / `Tuple` / `List` / `Dict` / `Void` /

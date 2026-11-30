@@ -146,6 +146,20 @@ let Vec = class (Object) {
 
 字段也可以省略 `self.` 直接写名字（作用域里有隐式 `self`），但形参要显式列出。
 
+**`is` 运算**：`值 is 类型` 返回 `Bool`，右侧是类型名（与注解同一套名字）：
+
+```
+1 is Number        # true
+$(1, 2) is Tuple   # true
+$[1] is List       # true
+null is Void       # true
+Vec is Class       # true（类本身）
+Vec(1) is Object   # true（所有实例的根）
+pf is Func         # true
+1 is String        # false
+1 is Nope          # 运行时错误：未知类型 Nope
+```
+
 **类型注解在运行时校验**：`fun (x: Number)` 调用时检查实参类型，类型名不存在则报
 `未知类型 X（参数 x）`，不匹配报 `参数 x 期望 Number，得到 String`。
 

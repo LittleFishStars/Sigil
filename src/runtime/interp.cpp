@@ -217,17 +217,22 @@ static std::string triggerName(SigilCore::TriggerExprContext *tr) {
 }
 
 bool Interp::hasMainEntry(SigilCore::ProgramContext *program) {
-	for (auto *st : program->statement()) {
-		auto *node = unwrapNode(st->expr());
+	auto isMainTrigger = [&](antlr4::tree::ParseTree *e) {
+		auto *node = unwrapNode(e);
 		if (auto *tr = dynamic_cast<SigilCore::TriggerExprContext *>(node))
-			if (triggerName(tr) == "main") return true;
-	}
+			return triggerName(tr) == "main";
+		return false;
+	};
+	for (auto *st : program->statement())
+		if (isMainTrigger(st->expr())) return true;
+	// 末尾不带分号的表达式也可能是 when @main { ... }
+	if (program->expr() && isMainTrigger(program->expr())) return true;
 	return false;
 }
 
 void Interp::evalDeclarations(SigilCore::ProgramContext *program) {
-	for (auto *st : program->statement()) {
-		auto *node = unwrapNode(st->expr());
+	auto evalIfDecl = [this](antlr4::tree::ParseTree *e) {
+		auto *node = unwrapNode(e);
 		const bool isDecl = dynamic_cast<SigilCore::LetExprContext *>(node) ||
 		                    dynamic_cast<SigilCore::ConstExprContext *>(node) ||
 		                    dynamic_cast<SigilCore::FuncExprContext *>(node) ||
@@ -235,9 +240,11 @@ void Interp::evalDeclarations(SigilCore::ProgramContext *program) {
 		                    dynamic_cast<SigilCore::EnumExprContext *>(node) ||
 		                    dynamic_cast<SigilCore::StructExprContext *>(node) ||
 		                    dynamic_cast<SigilCore::TriggerExprContext *>(node);
-		// main 模式下只跑声明，普通语句/控制流一律不执行
-		if (isDecl) eval(st);
-	}
+		if (isDecl) eval(e);
+	};
+	for (auto *st : program->statement()) evalIfDecl(st->expr());
+	if (program->expr()) evalIfDecl(program->expr()); // 末条无分号的声明
+	return;
 }
 
 V Interp::callTrigger(const std::string &name, const std::vector<V> &args) {
@@ -1052,6 +1059,13 @@ std::any Interp::visitLogicEqualOperation(SigilCore::LogicEqualOperationContext 
 std::any Interp::visitInOperation(SigilCore::InOperationContext *ctx) {
 	return V(opBinary(*this, "in", eval(ctx->expr(0)), eval(ctx->expr(1))));
 }
+std::any Interp::visitIsOperation(SigilCore::IsOperationContext *ctx) {
+	V v = eval(ctx->expr());
+	const std::string ty = ctx->typeRef()->getText();
+	if (!typeExists(ty)) throw SigilThrow{vnull(), ErrKind::Type, "未知类型 " + ty};
+	return V(vbool(valueMatchesType(ty, v)));
+}
+
 std::any Interp::visitLogicAndOperation(SigilCore::LogicAndOperationContext *ctx) {
 	V left = eval(ctx->expr(0));
 	if (!left->truthy()) return V(left);

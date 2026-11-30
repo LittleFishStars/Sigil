@@ -1,0 +1,15 @@
+@print(1 is Number);
+@print('x' is String);
+@print(true is Bool);
+@print($(1, 2) is Tuple);
+@print($[1] is List);
+@print(${a: 1} is Dict);
+@print(null is Void);
+let Vec = class (Object) { };
+@print(Vec is Class);
+@print(Vec() is Object);
+@print(Vec() is Vec);
+let pf = fun (x) { x };
+@print(pf is Func);
+@print(1 is String);
+try { 1 is Nope; } catch (e) { @print('错误：' + e.message); };

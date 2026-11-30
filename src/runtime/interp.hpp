@@ -118,6 +118,7 @@ public:
 	std::any visitLogicCompareOperation(SigilCore::LogicCompareOperationContext *ctx) override;
 	std::any visitLogicEqualOperation(SigilCore::LogicEqualOperationContext *ctx) override;
 	std::any visitInOperation(SigilCore::InOperationContext *ctx) override;
+	std::any visitIsOperation(SigilCore::IsOperationContext *ctx) override;
 	std::any visitLogicAndOperation(SigilCore::LogicAndOperationContext *ctx) override;
 	std::any visitLogicOrOperation(SigilCore::LogicOrOperationContext *ctx) override;
 	std::any visitAssignOperation(SigilCore::AssignOperationContext *ctx) override;

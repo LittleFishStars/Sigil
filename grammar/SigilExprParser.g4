@@ -22,6 +22,7 @@ expr
 	| expr ( OP_LOG_LT | OP_LOG_GT | OP_LOG_LE | OP_LOG_GE ) expr       # LogicCompareOperation
 	| expr ( OP_LOG_SEQ | OP_LOG_EQ | OP_LOG_NEQ ) expr                 # LogicEqualOperation
 	| expr KEY_IN expr                                                  # InOperation
+	| expr KEY_IS typeRef                                              # IsOperation
 	| expr OP_LOG_AND expr                                              # LogicAndOperation
 	| expr OP_LOG_OR expr                                               # LogicOrOperation
 	// 赋值
