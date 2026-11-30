@@ -29,6 +29,16 @@ struct Structure : SigilCoreBaseVisitor {
 		}
 		return SigilCoreBaseVisitor::visitBlock(c);
 	}
+	std::any visitSwitchExpression(SigilCore::SwitchExpressionContext *c) override {
+		for (size_t i = 0; i < c->children.size(); i++)
+			if (auto *t = dynamic_cast<TerminalNode *>(c->children[i])) {
+				const size_t idx = (size_t)t->getSymbol()->getTokenIndex();
+				if (i == 0) continue;
+				if (t->getSymbol()->getType() == SigilLexer::BRACE_LL) blockOpen.insert(idx);
+				else if (t->getSymbol()->getType() == SigilLexer::BRACE_LR) blockClose.insert(idx);
+			}
+		return SigilCoreBaseVisitor::visitSwitchExpression(c);
+	}
 	std::any visitForExpression(SigilCore::ForExpressionContext *c) override {
 		for (auto *t : c->SEMI()) forSemi.insert((size_t)t->getSymbol()->getTokenIndex());
 		return SigilCoreBaseVisitor::visitForExpression(c);
@@ -240,12 +250,13 @@ std::string formatSource(const std::string &source, int indentWidth, bool useTab
 			write("}");
 			// 后面是 ; 或 else/catch/finally 就留在同一行，否则换行
 			const int nextType = nextTypeOf(idx);
-			const bool sameLine = nextType == SigilLexer::SEMI || nextType == SigilLexer::KEY_ELSE ||
-			                      nextType == SigilLexer::KEY_CATCH || nextType == SigilLexer::KEY_FINALLY ||
-			                      nextType == SigilLexer::KEY_WHILE || nextType == SigilLexer::COMMA ||
-			                      nextType == SigilLexer::BRACE_SR || nextType == SigilLexer::BRACE_MR ||
-			                      nextType == SigilLexer::BRACE_LR || nextType == Token::EOF;
-			if (sameLine) pendingSpace = true; // } else { / }; / },
+			const bool glued = nextType == SigilLexer::SEMI || nextType == SigilLexer::COMMA ||
+			                   nextType == SigilLexer::BRACE_SR || nextType == SigilLexer::BRACE_MR ||
+			                   nextType == SigilLexer::BRACE_LR || nextType == Token::EOF;
+			const bool spaced = nextType == SigilLexer::KEY_ELSE || nextType == SigilLexer::KEY_CATCH ||
+			                    nextType == SigilLexer::KEY_FINALLY || nextType == SigilLexer::KEY_WHILE;
+			if (glued) pendingSpace = false;        // };  })  },
+			else if (spaced) pendingSpace = true;   // } else {
 			else newline();
 			lastStopCp = stopCpThis;
 			lastStopCp = stopCpThis;
@@ -313,6 +324,7 @@ std::string formatSource(const std::string &source, int indentWidth, bool useTab
 		continue;
 		}
 		if (type == SigilLexer::COLON) {
+			pendingSpace = false;
 			write(":");
 			pendingSpace = true;
 			lastStopCp = stopCpThis;

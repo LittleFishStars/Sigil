@@ -23,7 +23,7 @@ cd editors/vscode
 npm install
 npm run compile
 npx @vscode/vsce package --no-dependencies
-code --install-extension sigil-0.5.0.vsix
+code --install-extension sigil-0.5.1.vsix
 ```
 
 ```bash
@@ -59,6 +59,7 @@ npm install && npm run compile
 
 | 版本 | 内容 |
 | --- | --- |
+| 0.5.1 | 修 `switch` 的块排版、冒号前空格、`});` 收尾 |
 | 0.5.0 | 格式化：`Shift+Alt+F`，由 `sigil-cpp --format` 解析后重排（幂等、保留注释与空行） |
 | 0.4.5 | 输入即弹候选（默认开 quickSuggestions，关闭时自动补偿触发） |
 | 0.4.4 | 关键字补全带骨架（18 个可展开片段）+ 排序优先 |
