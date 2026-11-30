@@ -471,8 +471,9 @@ V Interp::callMethod(const V &fn, V self, const std::vector<V> &args, const std:
 
 V Host::call(const std::string &name, const std::vector<V> &args, const std::map<std::string, V> &named) {
 	auto it = exports.find(name);
-	if (it == exports.end()) throw SigilThrow{vnull(), ErrKind::Host, "宿主没有提供 @" + name};
-	return it->second(args, named);
+	if (it != exports.end()) return it->second(args, named);
+	if (fallback) return fallback(name, args, named);
+	throw SigilThrow{vnull(), ErrKind::Host, "宿主没有提供 @" + name};
 }
 
 /* ───────────── 程序 / 语句 / 块 ───────────── */

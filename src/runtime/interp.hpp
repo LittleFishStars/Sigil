@@ -47,6 +47,8 @@ using HostFn = std::function<V(const std::vector<V> &, const std::map<std::strin
 
 struct Host {
 	std::map<std::string, HostFn> exports;
+	/** 未注册的 @导出 交给它处理（跨进程桥用）；为空则抛 ErrKind::Host */
+	std::function<V(const std::string &, const std::vector<V> &, const std::map<std::string, V> &)> fallback;
 	std::map<std::string,
 	         std::vector<std::pair<std::vector<std::string>, std::function<V(const std::vector<V> &)>>>> triggers;
 	void reg(const std::string &name, HostFn fn) { exports[name] = std::move(fn); }

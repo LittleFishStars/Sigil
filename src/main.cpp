@@ -1,6 +1,7 @@
 #include "runtime/interp.hpp"
 #include "runtime/tokens.hpp"
 #include "runtime/format.hpp"
+#include "runtime/bridge.hpp"
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -55,6 +56,23 @@ int main(int argc, char **argv) {
 		}
 		sigil::printTokens(src);
 		return 0;
+	}
+	// --serve <文件>：常驻宿主模式（@导出 走 stdout RPC，事件走 stdin）
+	if (std::string(argv[1]) == "--serve" && argc >= 3) {
+		std::ifstream f(argv[2]);
+		if (!f) { std::cerr << "读不了文件 " << argv[2] << std::endl; return 2; }
+		std::stringstream ss;
+		ss << f.rdbuf();
+		auto host = std::make_shared<sigil::Host>();
+		host->reg("print", [](const std::vector<V> &args, const std::map<std::string, V> &) {
+			std::string line = "{\"log\":\"";
+			for (size_t i = 0; i < args.size(); i++) line += (i ? " " : "") + args[i]->str();
+			line += "\"}";
+			std::cout << line << std::endl;
+			return sigil::vnull();
+		});
+		sigil::Interp interp(host);
+		return sigil::runServe(interp, host, ss.str(), argv[2]);
 	}
 	// --format [--indent N] [--tabs] [文件]：格式化（默认读 stdin）
 	if (std::string(argv[1]) == "--format") {
