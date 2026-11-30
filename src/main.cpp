@@ -1,4 +1,5 @@
 #include "runtime/interp.hpp"
+#include "runtime/tokens.hpp"
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -34,8 +35,25 @@ static V hostStr(const std::vector<V> &args, const std::map<std::string, V> &) {
 
 int main(int argc, char **argv) {
 	if (argc < 2) {
-		std::cerr << "用法: sigil-cpp <file.sig>" << std::endl;
+		std::cerr << "用法: sigil-cpp [--tokens [文件]] <file.sig>" << std::endl;
 		return 2;
+	}
+	// --tokens：从 stdin 或文件读源码，输出高亮用 token 流（供编辑器语义高亮）
+	if (std::string(argv[1]) == "--tokens") {
+		std::string src;
+		if (argc >= 3) {
+			std::ifstream tf(argv[2]);
+			if (!tf) { std::cerr << "读不了文件 " << argv[2] << std::endl; return 2; }
+			std::stringstream ts;
+			ts << tf.rdbuf();
+			src = ts.str();
+		} else {
+			std::stringstream ss;
+			ss << std::cin.rdbuf();
+			src = ss.str();
+		}
+		sigil::printTokens(src);
+		return 0;
 	}
 	std::ifstream in(argv[1]);
 	if (!in) { std::cerr << "读不了文件 " << argv[1] << std::endl; return 2; }

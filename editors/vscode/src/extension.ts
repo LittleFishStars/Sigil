@@ -4,6 +4,7 @@
  */
 import * as vscode from "vscode";
 import { build, runActiveFile, runSelection, runWithArgs, stop } from "./runner";
+import { SigilSemanticTokensProvider, legend } from "./semantic";
 
 const KEYWORDS: Array<[string, string]> = [
 	["let", "声明变量（可只声明不赋值）"],
@@ -151,6 +152,8 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand("sigil.runSelection", () => runSelection()),
 		vscode.commands.registerCommand("sigil.stop", () => stop()),
 		vscode.commands.registerCommand("sigil.build", () => build()),
+		// 语义高亮：由解释器解析后返回 token 流（比 TextMate 正则准确，注释里的代码不会被高亮）
+		vscode.languages.registerDocumentSemanticTokensProvider(selector, new SigilSemanticTokensProvider(), legend),
 	);
 }
 

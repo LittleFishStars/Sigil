@@ -64,7 +64,7 @@
         {
           "name": "comment.block.documentation.sigil",
           "begin": "###",
-          "end": "###|$",
+          "end": "###",
           "patterns": [
             {
               "name": "comment.block.documentation.tag.sigil",
@@ -75,7 +75,7 @@
         {
           "name": "comment.block.sigil",
           "begin": "##",
-          "end": "##|$"
+          "end": "##"
         },
         {
           "name": "comment.line.number-sign.sigil",

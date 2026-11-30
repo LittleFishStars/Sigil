@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+- **语义高亮**：交给真正的解析器——插件调用 `sigil-cpp --tokens`（ANTLR 词法 + 语法分析），
+  把 token 流转成 VS Code semantic tokens。注释/文档注释里的 `when`、`@main` 不会再被当成代码；
+  函数调用名、`@导出`、类型注解、魔法名都按语法树里的角色着色
+- 解释器新增 `--tokens [文件|stdin]`：输出 `字节偏移 字节长度 类别`，类别为
+  keyword/string/number/comment/doctag/operator/punctuation/function/export/type/variable/property/magic
+- f-string 在 `--tokens` 里被拆成「字符串片段 + 插值内部（再走一次词法）」
+- TextMate 兜底修正：`##` / `###` 块注释改为跨行（原来每行 `$` 结束，下一行会被当代码）
+- 未找到解释器时语义高亮自动降级为 TextMate
+
+
 ## 0.3.8
 
 - f-string 插值内部改用与主语言相同的规则着色：函数调用名（`{fib(i)}` 的 `fib`）、

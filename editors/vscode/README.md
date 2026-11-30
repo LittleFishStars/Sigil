@@ -22,7 +22,7 @@ cd editors/vscode
 npm install
 npm run compile
 npx @vscode/vsce package --no-dependencies
-code --install-extension sigil-0.3.8.vsix
+code --install-extension sigil-0.4.0.vsix
 ```
 
 ```bash
@@ -58,6 +58,7 @@ npm install && npm run compile
 
 | 版本 | 内容 |
 | --- | --- |
+| 0.4.0 | 语义高亮：改由解释器解析出 token 流（注释内不再误高亮），TextMate 作降级 |
 | 0.3.8 | f-string 插值内部与外部代码同规则着色（函数名/关键字/类型/魔法名） |
 | 0.3.7 | `is` 运算高亮（关键字 + 右侧类型名）与补全 |
 | 0.3.6 | 类型名跟进规范：`String`/`Number`/`Bool`/`Tuple`/`List`/`Dict`/`Void`/`Object`/`Class`/`Func` |
@@ -75,6 +76,15 @@ npm version patch        # 或 minor / major
 npm run compile
 npx @vscode/vsce package --no-dependencies
 ```
+
+## 高亮是怎么来的
+
+不是正则猜的：插件把源码通过 stdin 交给 `sigil-cpp --tokens`，解释器用 **ANTLR 词法 + 语法树**
+产出 `字节偏移 字节长度 类别` 的 token 流（类别按语法角色：`export`、`type`、`function`、`variable`、
+`magic`、`comment`…），插件再换算成 UTF-16 的行列并注册为 semantic tokens。
+
+好处是注释、文档注释、f-string 插值这类边界由语法决定而不是由正则猜；找不到解释器时自动退回
+TextMate 语法（`syntaxes/*.tmLanguage.json`）。
 
 ## 开发
 
