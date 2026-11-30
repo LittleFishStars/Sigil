@@ -38,6 +38,23 @@ std::string jsonEscape(const std::string &s) {
 	return out;
 }
 
+void appendUtf8(std::string &out, unsigned cp) {
+	if (cp < 0x80) out += (char)cp;
+	else if (cp < 0x800) {
+		out += (char)(0xC0 | (cp >> 6));
+		out += (char)(0x80 | (cp & 0x3F));
+	} else if (cp < 0x10000) {
+		out += (char)(0xE0 | (cp >> 12));
+		out += (char)(0x80 | ((cp >> 6) & 0x3F));
+		out += (char)(0x80 | (cp & 0x3F));
+	} else {
+		out += (char)(0xF0 | (cp >> 18));
+		out += (char)(0x80 | ((cp >> 12) & 0x3F));
+		out += (char)(0x80 | ((cp >> 6) & 0x3F));
+		out += (char)(0x80 | (cp & 0x3F));
+	}
+}
+
 struct Parser {
 	const std::string &s;
 	size_t i = 0;
@@ -57,8 +74,22 @@ struct Parser {
 		while (i < s.size() && s[i] != '"') {
 			if (s[i] == '\\' && i + 1 < s.size()) {
 				const char c = s[i + 1];
-				out += c == 'n' ? '\n' : c == 't' ? '\t' : c == 'r' ? '\r' : c;
-				i += 2;
+				if (c == 'u' && i + 5 < s.size()) {
+					unsigned cp = (unsigned)std::stoul(s.substr(i + 2, 4), nullptr, 16);
+					i += 6;
+					// UTF-16 代理对
+					if (cp >= 0xD800 && cp <= 0xDBFF && i + 5 < s.size() && s[i] == '\\' && s[i + 1] == 'u') {
+						const unsigned low = (unsigned)std::stoul(s.substr(i + 2, 4), nullptr, 16);
+						if (low >= 0xDC00 && low <= 0xDFFF) {
+							cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
+							i += 6;
+						}
+					}
+					appendUtf8(out, cp);
+				} else {
+					out += c == 'n' ? '\n' : c == 't' ? '\t' : c == 'r' ? '\r' : c;
+					i += 2;
+				}
 			} else out += s[i++];
 		}
 		if (i < s.size()) i++;
@@ -149,10 +180,14 @@ struct RpcHub {
 	}
 };
 
+/** 当前线程正在处理的会话 token（RPC 请求会带上它，宿主据此确定会话上下文） */
+thread_local std::string t_currentToken;
+
 /** 每个 token 一条队列：同 token 串行（保证顺序），不同 token 各自起线程并发 */
 struct TokenLane {
 	std::deque<Event> queue;
 	bool busy = false;
+	std::string token; // 真实 token；无 token 事件为空
 };
 
 /* 一个 worker = 一套解释器世界（全局状态独立），配一个事件队列 */
@@ -223,7 +258,9 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 			if (k) line += ",";
 			line += toJson(args[k]);
 		}
-		line += "]}";
+		line += "]";
+		if (!t_currentToken.empty()) line += ",\"token\":\"" + jsonEscape(t_currentToken) + "\"";
+		line += "}";
 		emitLine(line);
 		RpcHub::Reply reply;
 		if (!hub.wait(id, reply, 120))
@@ -318,6 +355,7 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 			std::lock_guard<std::mutex> lk(tokensMu);
 			auto &slot = tokens[lane];
 			slot.queue.push_back(Event{eventName, args});
+			if (!eventToken.empty()) slot.token = eventToken;
 			if (!slot.busy) {
 				slot.busy = true;
 				spawn = true;
@@ -330,6 +368,11 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 			                            &tokensMu, &tokens]() {
 				Interp worker(sharedHost, sharedGlobals);
 				if (maxSteps > 0) worker.setMaxSteps(maxSteps);
+				std::string laneToken;
+				{
+					std::lock_guard<std::mutex> lk(tokensMu);
+					laneToken = tokens[lane].token;
+				}
 				while (!stop.load()) {
 					Event e;
 					{
@@ -342,6 +385,7 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 						e = std::move(slot.queue.front());
 						slot.queue.pop_front();
 					}
+					t_currentToken = laneToken; // RPC 请求带上会话 token
 					auto it = sharedHost->triggers.find(e.name);
 					if (it == sharedHost->triggers.end()) continue;
 					for (auto &tr : it->second) {
