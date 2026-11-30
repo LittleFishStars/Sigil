@@ -108,7 +108,12 @@ bool Parser::value(V &out) {
 struct Event {
 	std::string name;
 	std::vector<V> args;
-	std::string key; // 会话 key：同一个 key 永远落到同一个 worker，保证顺序
+};
+
+/** 每个 token 一条队列：同 token 串行（保证顺序），不同 token 各自起线程并发 */
+struct TokenLane {
+	std::deque<Event> queue;
+	bool busy = false;
 };
 
 /* 一个 worker = 一套解释器世界（全局状态独立），配一个事件队列 */
@@ -166,7 +171,7 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
              const std::string &filename, int maxConcurrency, long maxSteps) {
 	(void)interp;
 	(void)host;
-	// maxConcurrency <= 0 表示不限制：每个事件都直接起线程
+	(void)maxConcurrency; // 已改为按 token 分道、不限总并发；参数保留兼容
 
 	// 所有线程共享同一个 Host（触发器表）与同一份全局作用域
 	auto sharedHost = std::make_shared<Host>();
@@ -209,12 +214,15 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 	std::atomic<int> running{0};
 	std::mutex outMutex;
 	std::vector<std::future<void>> tasks;
+	std::mutex tokensMu;
+	std::map<std::string, TokenLane> tokens;
+	unsigned long long nextAnon = 0;
 
 	std::string line;
 	while (!stop.load() && std::getline(std::cin, line)) {
 		if (line.empty()) continue;
 		Parser p(line);
-		std::string eventName, eventKey;
+		std::string eventName, eventToken;
 		std::vector<V> args;
 		bool ok = false;
 		if (p.lit("{")) {
@@ -228,8 +236,8 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 					ok = true;
 				} else if (k == "args") {
 					p.array(args);
-				} else if (k == "key") {
-					p.str(eventKey);
+				} else if (k == "token" || k == "key") {
+					p.str(eventToken);
 				} else {
 					V skip;
 					p.value(skip);
@@ -241,31 +249,56 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 		}
 		if (!ok) continue;
 
-		// 默认不设上限：超出 maxConcurrency 时才排队（maxConcurrency<=0 表示无限）
-		if (maxConcurrency > 0 && running.load() >= maxConcurrency) {
-			if (!tasks.empty()) { tasks.front().wait(); tasks.erase(tasks.begin()); running--; }
+		// 同 token 串行、不同 token 并发。没有 token 的事件视为独立，直接单独起线程。
+		std::string lane = eventToken;
+		if (lane.empty()) lane = "\x01anon-" + std::to_string(nextAnon++);
+
+		bool spawn = false;
+		{
+			std::lock_guard<std::mutex> lk(tokensMu);
+			auto &slot = tokens[lane];
+			slot.queue.push_back(Event{eventName, args});
+			if (!slot.busy) {
+				slot.busy = true;
+				spawn = true;
+			}
 		}
-		running++;
-		tasks.push_back(std::async(std::launch::async,
-		                           [sharedHost, sharedGlobals, eventName, args, maxSteps, &stop, &running]() {
-			Interp worker(sharedHost, sharedGlobals);
-			if (maxSteps > 0) worker.setMaxSteps(maxSteps);
-			auto it = sharedHost->triggers.find(eventName);
-			if (it != sharedHost->triggers.end()) {
-				for (auto &tr : it->second) {
-					worker.resetSteps(); // 每个事件独立步数配额
-					try {
-						worker.invokeTrigger(tr, args);
-					} catch (const QuitSignal &) {
-						stop.store(true);
-						break;
-					} catch (const SigilThrow &e) {
-						emitLine("{\"error\":\"" + jsonEscape(e.message) + "\"}");
+		if (spawn) {
+			running++;
+			tasks.push_back(std::async(std::launch::async,
+			                           [sharedHost, sharedGlobals, maxSteps, lane, &stop, &running,
+			                            &tokensMu, &tokens]() {
+				Interp worker(sharedHost, sharedGlobals);
+				if (maxSteps > 0) worker.setMaxSteps(maxSteps);
+				while (!stop.load()) {
+					Event e;
+					{
+						std::lock_guard<std::mutex> lk(tokensMu);
+						auto &slot = tokens[lane];
+						if (slot.queue.empty()) {
+							slot.busy = false;
+							break;
+						}
+						e = std::move(slot.queue.front());
+						slot.queue.pop_front();
+					}
+					auto it = sharedHost->triggers.find(e.name);
+					if (it == sharedHost->triggers.end()) continue;
+					for (auto &tr : it->second) {
+						worker.resetSteps(); // 每个事件独立步数配额
+						try {
+							worker.invokeTrigger(tr, e.args);
+						} catch (const QuitSignal &) {
+							stop.store(true);
+							break;
+						} catch (const SigilThrow &ex) {
+							emitLine("{\"error\":\"" + jsonEscape(ex.message) + "\"}");
+						}
 					}
 				}
-			}
-			running--;
-		}));
+				running--;
+			}));
+		}
 
 		// 顺手回收已完成的任务，避免 vector 无限增长
 		tasks.erase(std::remove_if(tasks.begin(), tasks.end(),
