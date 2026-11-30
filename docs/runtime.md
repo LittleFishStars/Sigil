@@ -79,8 +79,11 @@ sigil-cpp --serve bot.sig [--workers N] [--max-steps M]
 
 通信：
 
-- **入站**：stdin 每行 `{"event":"名字","token":"会话","args":[...]}`
-- **出站**：未注册的 `@导出` 输出 `{"rpc":"名字","args":[...]}`
+- **入站（事件）**：stdin 每行 `{"event":"名字","token":"会话","args":[...]}`
+- **入站（回包）**：`{"result":<id>,"value":<任意 JSON>}`，失败用 `{"result":<id>,"error":"说明"}`
+- **出站**：脚本调用 `@导出` 时输出 `{"rpc":"名字","id":<自增>,"args":[...]}`，
+  **然后阻塞等待**同名 id 的回包（超时 120 秒）——所以带返回值的导出（`@ai`、`@memory.get`、
+  `@chat.summary`）和纯副作用导出（`@send`、`@memory.set`）用同一套协议，宿主都必须回包。
 
 并发安全：
 

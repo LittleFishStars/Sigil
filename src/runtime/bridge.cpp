@@ -110,6 +110,45 @@ struct Event {
 	std::vector<V> args;
 };
 
+/** 同步 RPC：脚本调用 @xxx 时发请求并阻塞等宿主回包 */
+struct RpcHub {
+	std::mutex m;
+	std::condition_variable cv;
+	struct Reply {
+		bool ready = false;
+		bool failed = false;
+		V value;
+		std::string error;
+	};
+	std::map<long long, Reply> pending;
+	long long nextId = 1;
+
+	long long begin() {
+		std::lock_guard<std::mutex> lk(m);
+		return nextId++;
+	}
+	void deliver(long long id, V value, const std::string &error) {
+		{
+			std::lock_guard<std::mutex> lk(m);
+			auto &slot = pending[id];
+			slot.ready = true;
+			slot.failed = !error.empty();
+			slot.value = value;
+			slot.error = error;
+		}
+		cv.notify_all();
+	}
+	bool wait(long long id, Reply &out, int timeoutSec) {
+		std::unique_lock<std::mutex> lk(m);
+		const bool ok = cv.wait_for(lk, std::chrono::seconds(timeoutSec),
+		                            [&] { return pending.count(id) && pending[id].ready; });
+		if (!ok) return false;
+		out = pending[id];
+		pending.erase(id);
+		return true;
+	}
+};
+
 /** 每个 token 一条队列：同 token 串行（保证顺序），不同 token 各自起线程并发 */
 struct TokenLane {
 	std::deque<Event> queue;
@@ -175,16 +214,22 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 
 	// 所有线程共享同一个 Host（触发器表）与同一份全局作用域
 	auto sharedHost = std::make_shared<Host>();
-	sharedHost->fallback = [](const std::string &name, const std::vector<V> &args,
-	                          const std::map<std::string, V> &) -> V {
-		std::string line = "{\"rpc\":\"" + name + "\",\"args\":[";
+	RpcHub hub;
+	sharedHost->fallback = [&hub](const std::string &name, const std::vector<V> &args,
+	                              const std::map<std::string, V> &) -> V {
+		const long long id = hub.begin();
+		std::string line = "{\"rpc\":\"" + name + "\",\"id\":" + std::to_string(id) + ",\"args\":[";
 		for (size_t k = 0; k < args.size(); k++) {
 			if (k) line += ",";
 			line += toJson(args[k]);
 		}
 		line += "]}";
 		emitLine(line);
-		return vnull();
+		RpcHub::Reply reply;
+		if (!hub.wait(id, reply, 120))
+			throw SigilThrow{vnull(), ErrKind::Runtime, "宿主没有响应 @" + name};
+		if (reply.failed) throw SigilThrow{vnull(), ErrKind::Runtime, reply.error};
+		return reply.value;
 	};
 
 	// ① 启动：主线程扫描整个脚本，只做声明与触发器注册
@@ -224,6 +269,9 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 		Parser p(line);
 		std::string eventName, eventToken;
 		std::vector<V> args;
+		long long replyId = -1;
+		V replyValue;
+		std::string replyError;
 		bool ok = false;
 		if (p.lit("{")) {
 			while (true) {
@@ -238,6 +286,14 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 					p.array(args);
 				} else if (k == "token" || k == "key") {
 					p.str(eventToken);
+				} else if (k == "result") {
+					V n;
+					p.value(n);
+					if (auto num = std::dynamic_pointer_cast<NumV>(n)) replyId = num->asLong();
+				} else if (k == "value") {
+					p.value(replyValue);
+				} else if (k == "error") {
+					if (!p.str(replyError)) { V skip; p.value(skip); }
 				} else {
 					V skip;
 					p.value(skip);
@@ -246,6 +302,10 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 				if (p.i < line.size() && line[p.i] == ',') { p.i++; continue; }
 				break;
 			}
+		}
+		if (replyId >= 0) {
+			hub.deliver(replyId, replyValue, replyError);
+			continue;
 		}
 		if (!ok) continue;
 
