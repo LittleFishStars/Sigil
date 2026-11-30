@@ -148,6 +148,7 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 		std::cout << "{\"error\":\"" << e.message << "\"}" << std::endl;
 		return 1;
 	}
+	if (interp.quit()) return 0; // 启动阶段就 @quit()
 
 	// 事件循环：stdin 每行一个 {"event":"名字","args":[...]}
 	std::string line;
@@ -181,8 +182,11 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 		auto it = host->triggers.find(eventName);
 		if (it == host->triggers.end()) continue;
 		for (auto &[params, handler] : it->second) {
+			interp.resetSteps(); // 每个事件独立配额
 			try {
 				handler(args);
+			} catch (const QuitSignal &) {
+				return 0; // 事件里 @quit()：正常退出
 			} catch (const SigilThrow &e) {
 				std::cout << "{\"error\":\"" << e.message << "\"}" << std::endl;
 			}

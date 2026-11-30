@@ -62,6 +62,8 @@ public:
 	      const std::vector<std::string> &args = {});
 	/** 上一次 run 传入的运行参数 */
 	const std::vector<std::string> &runArgs() const { return runArgs_; }
+	/** 每次宿主事件处理前重置步数配额（否则前一个事件会耗尽后续事件的预算） */
+	void resetSteps() { steps_ = 0; }
 	/** 是否因为 @quit() 提前结束 */
 	bool quit() const { return quit_; }
 
