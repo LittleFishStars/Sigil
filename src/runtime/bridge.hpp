@@ -9,5 +9,5 @@ std::string toJson(const V &v);
 
 /** 跑脚本并进入事件循环（stdin 每行一个 {"event":"名字","args":[...]}） */
 int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::string &source,
-             const std::string &filename);
+             const std::string &filename, int workers = 4, long maxSteps = 0);
 } // namespace sigil

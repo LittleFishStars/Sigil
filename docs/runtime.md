@@ -60,9 +60,26 @@ runtime/interp.hpp/.cpp   Visitor 解释器、作用域、调用、类、控制�
 main.cpp                  命令行 + 演示宿主（print/log/reply/len/str）
 ```
 
+## 宿主桥与并发（`--serve`）
+
+```
+sigil-cpp --serve bot.sig [--workers N] [--max-steps M]
+```
+
+- **入站**：stdin 每行一个 `{"event":"名字","args":[...],"key":"会话"}`，分发给脚本里的 `when @名字` 处理器
+- **出站**：未注册的 `@导出` 输出 `{"rpc":"名字","args":[...]}`，宿主据此执行真实能力
+- **多 worker**：`--workers N`（默认 4）起 N 个线程，**共享同一个 Host 与同一份全局作用域**，
+  所以全局变量是共享的、跨 worker 可见
+- **全局变量自动加锁**：`Scope` 自带互斥，`Scope::lookup/assign/update` 内部加锁；
+  复合赋值（`counter += 1`）走 `Scope::update`，读-改-写在同一把锁里完成，不会丢失更新
+- **顺序**：带 `key` 的事件按哈希亲和到固定 worker，同一会话严格串行；不带 `key` 的轮询分发
+- **隔离**：局部变量、函数调用栈、步数配额都是每线程独立（`Interp` 每 worker 一份，共享 globals）
+- **中止**：事件里 `@quit()` 会让整个进程正常退出 0；单个事件超 `--max-steps` 只 abort 该事件
+
 ## 已知限制
 
 - `import` 还没接（返回 null）；除 `@main` 外其它 `when` 只登记，派发要宿主事件循环
 - `break <标签>` 的标签匹配还没实现
-- 步数上限 5e6，没有细粒度超时
+- 步数上限 5e6（`--max-steps` 可调），没有墙钟超时
+- 共享全局变量是并发的串行点：大量并发修改同一个变量会限制加速比（纯计算型脚本接近线性）
 - 数值只有 double（`//` 与 `%` 已按数学语义处理）

@@ -6,6 +6,7 @@
 #include "values.hpp"
 #include <functional>
 #include <map>
+#include <mutex>
 #include <memory>
 #include <string>
 
@@ -28,40 +29,102 @@ struct QuitSignal {};
 struct Scope;
 using ScopeP = std::shared_ptr<Scope>;
 
-/** 作用域用 shared_ptr 连成链：闭包需要比创建它的块活得更久 */
+/** 作用域用 shared_ptr 连成链：闭包需要比创建它的块活得更久。
+ *  每个作用域自带互斥：多个 worker 线程共享全局作用域时，变量读写自动加锁。 */
 struct Scope {
 	ScopeP parent;
 	std::map<std::string, std::pair<V, bool>> vars; // name -> (value, is_const)
+	mutable std::mutex mtx;
+
 	explicit Scope(ScopeP p = nullptr) : parent(std::move(p)) {}
-	void declare(const std::string &name, V v, bool isConst = false) { vars[name] = {v, isConst}; }
-	std::pair<V, bool> *find(const std::string &name) {
-		for (Scope *s = this; s; s = s->parent.get()) {
+
+	void declare(const std::string &name, V v, bool isConst = false) {
+		std::lock_guard<std::mutex> lk(mtx);
+		vars[name] = {v, isConst};
+	}
+
+	/** 沿作用域链查值（逐层加锁） */
+	bool lookup(const std::string &name, V &out, bool *isConst = nullptr) const {
+		for (const Scope *s = this; s; s = s->parent.get()) {
+			std::lock_guard<std::mutex> lk(s->mtx);
 			auto it = s->vars.find(name);
-			if (it != s->vars.end()) return &it->second;
+			if (it != s->vars.end()) {
+				out = it->second.first;
+				if (isConst) *isConst = it->second.second;
+				return true;
+			}
 		}
-		return nullptr;
+		return false;
+	}
+
+	/** 沿作用域链赋值（逐层加锁）；返回 false 表示未声明 */
+	bool assign(const std::string &name, V v) {
+		for (Scope *s = this; s; s = s->parent.get()) {
+			std::lock_guard<std::mutex> lk(s->mtx);
+			auto it = s->vars.find(name);
+			if (it != s->vars.end()) {
+				if (it->second.second) return false; // 常量
+				it->second.first = v;
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** 原子的「读-改-写」：复合赋值（+= 等）靠它避免丢失更新 */
+	bool update(const std::string &name, const std::function<V(const V &)> &fn) {
+		for (Scope *s = this; s; s = s->parent.get()) {
+			std::lock_guard<std::mutex> lk(s->mtx);
+			auto it = s->vars.find(name);
+			if (it != s->vars.end()) {
+				if (it->second.second) return false; // 常量
+				it->second.first = fn(it->second.first);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** 仅用于「是否存在」判断（不加锁拷贝值） */
+	bool has(const std::string &name) const {
+		V tmp;
+		return lookup(name, tmp);
 	}
 };
 
 using HostFn = std::function<V(const std::vector<V> &, const std::map<std::string, V> &)>;
 
+/** 触发器：只存语法树与声明处作用域，执行时由当前 worker 的 Interp 完成 */
+struct Trigger {
+	std::vector<std::string> params;
+	SigilCore::BlockContext *body = nullptr;
+	ScopeP closure;
+};
+
 struct Host {
 	std::map<std::string, HostFn> exports;
 	/** 未注册的 @导出 交给它处理（跨进程桥用）；为空则抛 ErrKind::Host */
 	std::function<V(const std::string &, const std::vector<V> &, const std::map<std::string, V> &)> fallback;
-	std::map<std::string,
-	         std::vector<std::pair<std::vector<std::string>, std::function<V(const std::vector<V> &)>>>> triggers;
+	std::map<std::string, std::vector<Trigger>> triggers;
 	void reg(const std::string &name, HostFn fn) { exports[name] = std::move(fn); }
 	V call(const std::string &name, const std::vector<V> &args, const std::map<std::string, V> &named);
 };
 
 class Interp : public SigilCoreBaseVisitor {
 public:
-	explicit Interp(std::shared_ptr<Host> host);
+	explicit Interp(std::shared_ptr<Host> host, ScopeP sharedGlobals = nullptr);
+	/** 共享的全局作用域（多 worker 时复用同一份，变量读写已加锁） */
+	ScopeP globals() const { return globals_; }
+	/** 执行一个触发器（事件驱动），当前 Interp 的 scope_ 会被切到触发器声明处 */
+	V invokeTrigger(const Trigger &tr, const std::vector<V> &args);
 	V run(const std::string &source, const std::string &filename = "<source>",
 	      const std::vector<std::string> &args = {});
+	/** 只执行顶层声明（let/const/fun/class/enum/struct/when），给线程池的从 worker 用 */
+	V runDeclarations(const std::string &source, const std::string &filename = "<source>");
 	/** 上一次 run 传入的运行参数 */
 	const std::vector<std::string> &runArgs() const { return runArgs_; }
+	/** 单次执行（一次 run 或一个事件）的步数上限，防止死循环拖死宿主 */
+	void setMaxSteps(long n) { if (n > 0) maxSteps_ = n; }
 	/** 每次宿主事件处理前重置步数配额（否则前一个事件会耗尽后续事件的预算） */
 	void resetSteps() { steps_ = 0; }
 	/** 是否因为 @quit() 提前结束 */

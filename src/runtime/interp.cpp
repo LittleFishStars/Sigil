@@ -58,9 +58,20 @@ struct CollectingErrorListener : BaseErrorListener {
 };
 } // namespace
 
-Interp::Interp(std::shared_ptr<Host> host) : host_(std::move(host)) {
-	globals_ = std::make_shared<Scope>();
+Interp::Interp(std::shared_ptr<Host> host, ScopeP sharedGlobals) : host_(std::move(host)) {
+	globals_ = sharedGlobals ? sharedGlobals : std::make_shared<Scope>();
 	scope_ = globals_;
+	if (sharedGlobals) {
+		// 复用已有全局：沿用原来的 Object 类，保证 instanceof 判断一致
+		V obj;
+		if (globals_->lookup("Object", obj)) {
+			if (auto cls = std::dynamic_pointer_cast<ClassV>(obj)) objectClass_ = cls;
+		}
+		if (!objectClass_) objectClass_ = std::make_shared<ClassV>();
+		if (!globals_->has("Object")) globals_->declare("Object", objectClass_, true);
+		installBuiltins();
+		return;
+	}
 	installObjectBase();
 	installBuiltins();
 }
@@ -216,6 +227,22 @@ static std::string triggerName(SigilCore::TriggerExprContext *tr) {
 	return name;
 }
 
+V Interp::runDeclarations(const std::string &source, const std::string &filename) {
+	inputs_.push_back(std::make_unique<ANTLRInputStream>(source));
+	auto &input = *inputs_.back();
+	lexers_.push_back(std::make_unique<SigilLexer>(&input));
+	auto &lexer = *lexers_.back();
+	lexer.removeErrorListeners();
+	streams_.push_back(std::make_unique<CommonTokenStream>(&lexer));
+	auto &tokens = *streams_.back();
+	parsers_.push_back(std::make_unique<SigilCore>(&tokens));
+	auto &parser = *parsers_.back();
+	parser.removeErrorListeners();
+	auto *program = parser.program();
+	evalDeclarations(program);
+	return vnull();
+}
+
 bool Interp::hasMainEntry(SigilCore::ProgramContext *program) {
 	auto isMainTrigger = [&](antlr4::tree::ParseTree *e) {
 		auto *node = unwrapNode(e);
@@ -251,14 +278,17 @@ V Interp::callTrigger(const std::string &name, const std::vector<V> &args) {
 	auto it = host_->triggers.find(name);
 	if (it == host_->triggers.end()) return vnull();
 	V last = vnull();
-	for (auto &[params, handler] : it->second) last = handler(args);
+	for (auto &tr : it->second) last = invokeTrigger(tr, args);
 	return last;
 }
 
 /* ───────────── 作用域工具 ───────────── */
 /* 名字解析：先整体查，再按点分逐段取属性（用于 qq.Message 这类基类名） */
 V Interp::lookupPath(const std::string &path) {
-	if (auto *slot = scope_->find(path)) return slot->first;
+	{
+		V hit;
+		if (scope_->lookup(path, hit)) return hit;
+	}
 	auto pos = path.find('.');
 	if (pos == std::string::npos) return lookup(path);
 	V cur = lookup(path.substr(0, pos));
@@ -357,11 +387,11 @@ void Interp::checkType(const std::string &typeName, const V &v, const std::strin
 }
 
 V Interp::lookup(const std::string &name) {
-	auto *slot = scope_->find(name);
-	if (slot) return slot->first;
-	auto *self = scope_->find("self");
-	if (self) {
-		V v = self->first->getAttr(name);
+	V hit;
+	if (scope_->lookup(name, hit)) return hit;
+	V selfV;
+	if (scope_->lookup("self", selfV)) {
+		V v = selfV->getAttr(name);
 		if (v) return v;
 	}
 	throw SigilThrow{vnull(), ErrKind::Runtime, "未定义的变量 " + name};
@@ -1126,14 +1156,15 @@ std::any Interp::visitLogicOrOperation(SigilCore::LogicOrOperationContext *ctx) 
 void Interp::assignTo(tree::ParseTree *target, V value) {
 	if (auto *id = dynamic_cast<SigilCore::IdentifierExprContext *>(target)) {
 		const std::string name = id->name()->getText();
-		auto *slot = scope_->find(name);
-		if (slot) {
-			if (slot->second) throw SigilThrow{vnull(), ErrKind::Runtime, "常量不可重新赋值"};
-			slot->first = value;
+		V tmp;
+		bool isConst = false;
+		if (scope_->lookup(name, tmp, &isConst)) {
+			if (isConst || !scope_->assign(name, value))
+				throw SigilThrow{vnull(), ErrKind::Runtime, "常量不可重新赋值"};
 			return;
 		}
-		auto *self = scope_->find("self");
-		if (self) { self->first->setAttr(name, value); return; }
+		V selfV;
+		if (scope_->lookup("self", selfV)) { selfV->setAttr(name, value); return; }
 		throw SigilThrow{vnull(), ErrKind::Runtime, "未声明的变量 " + name};
 	}
 	if (auto *inv = dynamic_cast<SigilCore::InvokeContext *>(target)) {
@@ -1175,21 +1206,43 @@ std::any Interp::visitAssignOperation(SigilCore::AssignOperationContext *ctx) {
 		return v;
 	};
 
-	if (op != "=") {
+	const bool compound = op != "=";
+	const std::string baseOp = compound ? op.substr(0, op.size() - 1) : op;
+
+	if (compound && names.size() == 1 && idxs.empty()) {
+		// 简单名的复合赋值：整个「读-改-写」放进作用域锁里，避免多线程丢失更新
+		const std::string name = names[0]->getText();
+		V result = rhs;
+		bool ok = scope_->update(name, [&](const V &cur) {
+			result = opBinary(*this, baseOp, cur, rhs);
+			return result;
+		});
+		if (ok) return V(result);
+		V selfV;
+		if (scope_->lookup("self", selfV)) {
+			V cur2 = selfV->getAttr(name);
+			V v = opBinary(*this, baseOp, cur2 ? cur2 : vnull(), rhs);
+			selfV->setAttr(name, v);
+			return V(v);
+		}
+		throw SigilThrow{vnull(), ErrKind::Runtime, "未声明的变量 " + name};
+	}
+
+	if (compound) {
 		V cur = readLvalue();
-		std::string base = op.substr(0, op.size() - 1);
-		rhs = opBinary(*this, base, cur, rhs);
+		rhs = opBinary(*this, baseOp, cur, rhs);
 	}
 
 	if (names.size() == 1 && idxs.empty()) {
 		const std::string name = names[0]->getText();
-		auto *slot = scope_->find(name);
-		if (slot) {
-			if (slot->second) throw SigilThrow{vnull(), ErrKind::Runtime, "常量不可重新赋值"};
-			slot->first = rhs;
+		V tmp;
+		bool isConst = false;
+		if (scope_->lookup(name, tmp, &isConst)) {
+			if (isConst || !scope_->assign(name, rhs))
+				throw SigilThrow{vnull(), ErrKind::Runtime, "常量不可重新赋值"};
 		} else {
-			auto *self = scope_->find("self");
-			if (self) self->first->setAttr(name, rhs);
+			V selfV;
+			if (scope_->lookup("self", selfV)) selfV->setAttr(name, rhs);
 			else throw SigilThrow{vnull(), ErrKind::Runtime, "未声明的变量 " + name};
 		}
 		return V(rhs);
@@ -1223,27 +1276,29 @@ std::any Interp::visitTriggerExpr(SigilCore::TriggerExprContext *ctx) {
 		if (!name.empty()) name += ".";
 		name += tok->getText();
 	}
-	auto *body = t->block();
-	ScopeP scope = scope_;
-	Interp *self = this;
-	std::vector<std::string> params;
+	Trigger tr;
+	tr.body = t->block();
+	tr.closure = scope_;
 	if (auto *vl = t->varList())
-		for (auto *v : vl->var()) params.push_back(v->name()->getText());
-	host_->triggers[name].push_back({params, [self, body, scope, params](const std::vector<V> &args) -> V {
-		auto local = std::make_shared<Scope>(scope);
-		for (size_t i = 0; i < params.size(); i++) local->declare(params[i], i < args.size() ? args[i] : vnull());
-		ScopeP saved = self->scope_;
-		self->scope_ = local;
-		try {
-			V r = self->evalBlock(body, local);
-			self->scope_ = saved;
-			return r;
-		} catch (...) {
-			self->scope_ = saved;
-			throw;
-		}
-	}});
+		for (auto *v : vl->var()) tr.params.push_back(v->name()->getText());
+	host_->triggers[name].push_back(tr);
 	return V(vnull());
+}
+
+V Interp::invokeTrigger(const Trigger &tr, const std::vector<V> &args) {
+	auto local = std::make_shared<Scope>(tr.closure);
+	for (size_t i = 0; i < tr.params.size(); i++)
+		local->declare(tr.params[i], i < args.size() ? args[i] : vnull());
+	ScopeP saved = scope_;
+	scope_ = local;
+	try {
+		V r = evalBlock(tr.body, local);
+		scope_ = saved;
+		return r;
+	} catch (...) {
+		scope_ = saved;
+		throw;
+	}
 }
 
 } // namespace sigil

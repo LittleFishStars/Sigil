@@ -59,6 +59,12 @@ int main(int argc, char **argv) {
 	}
 	// --serve <文件>：常驻宿主模式（@导出 走 stdout RPC，事件走 stdin）
 	if (std::string(argv[1]) == "--serve" && argc >= 3) {
+		int workers = 4;
+		long maxSteps = 0;
+		for (int i = 3; i < argc; i++) {
+			if (std::string(argv[i]) == "--workers" && i + 1 < argc) workers = std::atoi(argv[++i]);
+			else if (std::string(argv[i]) == "--max-steps" && i + 1 < argc) maxSteps = std::atol(argv[++i]);
+		}
 		std::ifstream f(argv[2]);
 		if (!f) { std::cerr << "读不了文件 " << argv[2] << std::endl; return 2; }
 		std::stringstream ss;
@@ -72,7 +78,8 @@ int main(int argc, char **argv) {
 			return sigil::vnull();
 		});
 		sigil::Interp interp(host);
-		return sigil::runServe(interp, host, ss.str(), argv[2]);
+		if (maxSteps > 0) interp.setMaxSteps(maxSteps);
+		return sigil::runServe(interp, host, ss.str(), argv[2], workers, maxSteps);
 	}
 	// --format [--indent N] [--tabs] [文件]：格式化（默认读 stdin）
 	if (std::string(argv[1]) == "--format") {
