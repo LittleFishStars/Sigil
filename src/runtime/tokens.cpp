@@ -51,6 +51,36 @@ bool inSet(int type, std::initializer_list<int> types) {
 	return false;
 }
 
+/** UTF-8 源码里「码点索引 → 字节偏移」表（ANTLR 的 getStartIndex 是码点下标） */
+std::vector<size_t> codePointBytes(const std::string &src) {
+	std::vector<size_t> table;
+	table.reserve(src.size() + 1);
+	size_t i = 0;
+	while (i < src.size()) {
+		table.push_back(i);
+		const unsigned char c = (unsigned char)src[i];
+		size_t n = 1;
+		if (c < 0x80) n = 1;
+		else if ((c >> 5) == 0x6) n = 2;
+		else if ((c >> 4) == 0xE) n = 3;
+		else n = 4;
+		i += n;
+	}
+	table.push_back(src.size());
+	return table;
+}
+
+/** 输出一段区间；跨行（多行注释）按行拆成多条，编辑器侧只需处理单行 */
+void emitSpan(size_t startByte, const std::string &text, const char *kind) {
+	size_t lineStart = 0;
+	for (size_t i = 0; i <= text.size(); i++) {
+		if (i == text.size() || text[i] == '\n') {
+			if (i > lineStart) std::printf("%zu %zu %s\n", startByte + lineStart, i - lineStart, kind);
+			lineStart = i + 1;
+		}
+	}
+}
+
 std::string kindOfToken(int type, const NameKinds &kinds, const Token *tok) {
 	if (inSet(type, {SigilLexer::LINE_COMMENT, SigilLexer::BLOCK_COMMENT,
 	                 SigilLexer::BLOCK_COMMENT_UNCLOSED, SigilLexer::DOC_OPEN,
@@ -108,6 +138,7 @@ void emitFString(size_t startByte, const std::string &text,
 			if (close == std::string::npos) { i++; continue; }
 			std::printf("%zu %zu punctuation\n", bodyByte + i, 1);
 			const std::string inner = body.substr(i + 1, close - i - 1);
+			const std::vector<size_t> innerBytes = codePointBytes(inner);
 			// 插值内部：再跑一次词法
 			antlr4::ANTLRInputStream in(inner);
 			SigilLexer lx(&in);
@@ -124,9 +155,11 @@ void emitFString(size_t startByte, const std::string &text,
 				else if (tt >= SigilLexer::OP_ADD && tt <= SigilLexer::OP_ASSIGN_BIT_USR) k = "operator";
 				else if (tt == SigilLexer::WS) k = "";
 				else k = "punctuation";
-				if (!k.empty())
-					std::printf("%zu %zu %s\n", bodyByte + i + 1 + (size_t)t->getStartIndex(),
-					            t->getText().size(), k.c_str());
+				if (!k.empty()) {
+					const size_t innerOff = (size_t)t->getStartIndex();
+					const size_t byteOff = innerOff < innerBytes.size() ? innerBytes[innerOff] : inner.size();
+					std::printf("%zu %zu %s\n", bodyByte + i + 1 + byteOff, t->getText().size(), k.c_str());
+				}
 			}
 			std::printf("%zu %zu punctuation\n", bodyByte + close, 1);
 			i = close + 1;
@@ -154,11 +187,14 @@ void printTokens(const std::string &source) {
 	kinds.visit(program);
 
 	tokens.fill();
+	const std::vector<size_t> cpBytes = codePointBytes(source);
 	size_t prevEnd = 0; // 保证输出单调不重叠：文档注释里 DOC_TEXT 与 DOC_TAG 会相互覆盖
 	for (auto *t : tokens.getTokens()) {
 		if (t->getType() == Token::EOF) break;
 		const int type = t->getType();
-		const size_t start = (size_t)t->getStartIndex();
+		// ANTLR 的 startIndex 是码点下标，转成 UTF-8 字节偏移
+		const size_t cpIdx = (size_t)t->getStartIndex();
+		const size_t start = cpIdx < cpBytes.size() ? cpBytes[cpIdx] : source.size();
 		const size_t len = t->getText().size();
 		if (start < prevEnd) continue;
 		if (inSet(type, {SigilLexer::FORMAT_STRING, SigilLexer::RAW_FORMAT_STRING})) {
@@ -168,7 +204,7 @@ void printTokens(const std::string &source) {
 		}
 		const std::string kind = kindOfToken(type, kinds, t);
 		if (kind.empty()) continue;
-		std::printf("%zu %zu %s\n", start, len, kind.c_str());
+		emitSpan(start, t->getText(), kind.c_str());
 		prevEnd = start + len;
 	}
 }

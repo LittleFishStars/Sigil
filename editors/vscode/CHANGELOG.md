@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2
+
+- 修复中文文件整体错色：`--tokens` 输出的 `startIndex` 是 **码点下标**，插件却按 **字节偏移** 使用，
+  中文每字 3 字节 → 越往后错位越大（`###` 泛绿、`gh'` 变紫、注释里冒出 string 色都是这个原因）
+- 解释器侧改为输出真实 UTF-8 字节偏移（新增「码点 → 字节」映射），f-string 内部子串同样转换
+- 多行注释在 `--tokens` 里按行拆分输出，插件不再需要处理跨行 token
+
+
 ## 0.4.1
 
 - 修复颜色错乱：0.4.0 起高亮走 semantic tokens，但只配了 `editor.tokenColorCustomizations`
