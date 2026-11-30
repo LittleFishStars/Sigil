@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1
+
+- 修复颜色错乱：0.4.0 起高亮走 semantic tokens，但只配了 `editor.tokenColorCustomizations`
+  （TextMate 通道），语义高亮用的是 `editor.semanticTokenColorCustomizations`。
+  两套通道混用、后者未配 → 同一文件里配色不一致
+- 补齐语义通道配色（keyword/string/number/comment/doctag/operator/punctuation/
+  function/export/type/variable/property/magic），与 TextMate 那套保持一致
+
+
 ## 0.4.0
 
 - **语义高亮**：交给真正的解析器——插件调用 `sigil-cpp --tokens`（ANTLR 词法 + 语法分析），

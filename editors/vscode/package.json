@@ -2,7 +2,7 @@
   "name": "sigil-lang",
   "displayName": "Sigil",
   "description": "Sigil（符印语）语法高亮与智能补全",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "publisher": "sigil-lang",
   "license": "MIT",
   "engines": {
@@ -245,6 +245,52 @@
             }
           }
         ]
+      },
+      "editor.semanticTokenColorCustomizations": {
+        "rules": {
+          "keyword": {
+            "foreground": "#C586C0"
+          },
+          "string": {
+            "foreground": "#50C878"
+          },
+          "number": {
+            "foreground": "#B5CEA8"
+          },
+          "comment": {
+            "foreground": "#6A9955"
+          },
+          "doctag": {
+            "foreground": "#4EC9B0",
+            "italic": true
+          },
+          "operator": {
+            "foreground": "#D4D4D4"
+          },
+          "punctuation": {
+            "foreground": "#808080"
+          },
+          "function": {
+            "foreground": "#DCDCAA"
+          },
+          "export": {
+            "foreground": "#4FC1FF",
+            "bold": true
+          },
+          "type": {
+            "foreground": "#4EC9B0"
+          },
+          "variable": {
+            "foreground": "#9CDCFE"
+          },
+          "property": {
+            "foreground": "#9CDCFE"
+          },
+          "magic": {
+            "foreground": "#9C27B0",
+            "italic": true
+          }
+        }
       }
     },
     "commands": [

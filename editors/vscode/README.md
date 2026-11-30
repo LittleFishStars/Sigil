@@ -22,7 +22,7 @@ cd editors/vscode
 npm install
 npm run compile
 npx @vscode/vsce package --no-dependencies
-code --install-extension sigil-0.4.0.vsix
+code --install-extension sigil-0.4.1.vsix
 ```
 
 ```bash
@@ -58,6 +58,7 @@ npm install && npm run compile
 
 | 版本 | 内容 |
 | --- | --- |
+| 0.4.1 | 补齐语义通道配色，修掉 TextMate 与 semantic tokens 混用导致的颜色错乱 |
 | 0.4.0 | 语义高亮：改由解释器解析出 token 流（注释内不再误高亮），TextMate 作降级 |
 | 0.3.8 | f-string 插值内部与外部代码同规则着色（函数名/关键字/类型/魔法名） |
 | 0.3.7 | `is` 运算高亮（关键字 + 右侧类型名）与补全 |
