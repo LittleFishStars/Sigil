@@ -15,19 +15,23 @@ bool BoolV::equals(const V &o) const {
 }
 
 std::string NumV::str() const {
-	if (std::floor(value) == value && std::isfinite(value)) {
+	if (isInt) return iv.convert_to<std::string>();
+	if (std::floor(dv) == dv && std::isfinite(dv)) {
 		std::ostringstream os;
-		os << (long long)value;
+		os << (long long)dv;
 		return os.str();
 	}
 	std::ostringstream os;
-	os << value;
+	os << dv;
 	return os.str();
 }
 
 bool NumV::equals(const V &o) const {
 	auto n = std::dynamic_pointer_cast<NumV>(o);
-	return n && n->value == value;
+	if (!n) return false;
+	if (isInt && n->isInt) return iv == n->iv;
+	if (!isInt && !n->isInt) return dv == n->dv;
+	return asDouble() == n->asDouble();
 }
 
 std::string StrV::repr() const {
@@ -135,6 +139,8 @@ std::string InstV::str() const {
 V vnull() { return NullV::make(); }
 V vbool(bool b) { return std::make_shared<BoolV>(b); }
 V vnum(double n) { return std::make_shared<NumV>(n); }
+V vint(long long n) { return std::make_shared<NumV>(n); }
+V vint(const BigInt &n) { return std::make_shared<NumV>(n); }
 V vstr(std::string s) { return std::make_shared<StrV>(std::move(s)); }
 V vlist(std::vector<V> items) {
 	auto v = std::make_shared<ListV>();

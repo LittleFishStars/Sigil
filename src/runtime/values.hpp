@@ -1,5 +1,11 @@
 // Sigil 值模型（C++17）：参考 Python —— 一切皆对象，类/实例/方法/魔法名
 #pragma once
+#include <stdio.h>
+// boost 1.92 的 istream_peek 直接用全局 EOF，某些标准库组合下 <cstdio> 只给 std::EOF
+#ifndef EOF
+#define EOF (-1)
+#endif
+#include <boost/multiprecision/cpp_int.hpp>
 #include <functional>
 #include <map>
 #include <memory>
@@ -42,12 +48,24 @@ struct BoolV : Value {
 	bool equals(const V &o) const override;
 };
 
+using BigInt = boost::multiprecision::cpp_int;
+
+/** Number：整数用 BigInt（任意精度，等同 Python int），小数用 double */
 struct NumV : Value {
-	explicit NumV(double n) : value(n) {}
-	double value;
+	bool isInt = false;
+	BigInt iv = 0;
+	double dv = 0;
+
+	explicit NumV(double n) : isInt(false), dv(n) {}
+	explicit NumV(const BigInt &n) : isInt(true), iv(n) {}
+	explicit NumV(long long n) : isInt(true), iv(n) {}
+
+	double asDouble() const { return isInt ? iv.convert_to<double>() : dv; }
+	long long asLong() const { return isInt ? static_cast<long long>(iv) : (long long)dv; }
+
 	std::string typeName() const override { return "Number"; }
 	std::string str() const override;
-	bool truthy() const override { return value != 0; }
+	bool truthy() const override { return isInt ? iv != 0 : dv != 0; }
 	bool equals(const V &o) const override;
 };
 
@@ -143,6 +161,8 @@ struct InstV : Value {
 V vnull();
 V vbool(bool b);
 V vnum(double n);
+V vint(long long n);
+V vint(const BigInt &n);
 V vstr(std::string s);
 V vlist(std::vector<V> items = {});
 V vtuple(std::vector<V> items = {});

@@ -12,7 +12,7 @@ expr
 	: expr '.' name callArgs?   # Invoke
 	| expr '[' ( expr | slice ) ']'       # Select
 	// 运算
-	| ( OP_BIT_NEG | OP_LOG_NOT ) expr                                  # PrefixOperation
+	| ( OP_ADD | OP_SUB | OP_BIT_NEG | OP_LOG_NOT ) expr                # PrefixOperation
 	| expr ( OP_INC | OP_DEC )                                          # PostfixOperation
 	| <assoc=right> expr OP_POW expr                                    # InfixPowOperation
 	| expr ( OP_MUL | OP_DIV | OP_EDIV | OP_MOD | OP_PMOD ) expr        # InfixMulDivOperation

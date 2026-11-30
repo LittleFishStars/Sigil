@@ -507,7 +507,41 @@ std::any Interp::visitBlock(SigilCore::BlockContext *ctx) { return evalBlock(ctx
 
 /* ───────────── 字面量 ───────────── */
 std::any Interp::visitNumberExpr(SigilCore::NumberExprContext *ctx) {
-	return V(vnum(std::stod(ctx->getText())));
+	const std::string raw = ctx->getText();
+	// 字面量可能带符号：-7 / +7
+	bool neg = false;
+	size_t sign = 0;
+	if (!raw.empty() && (raw[0] == '-' || raw[0] == '+')) {
+		neg = raw[0] == '-';
+		sign = 1;
+	}
+	const std::string text = raw.substr(sign);
+	// 无小数点/指数 → 任意精度整数；否则浮点
+	if (text.find_first_of(".eE") == std::string::npos) {
+		unsigned base = 10;
+		size_t off = 0;
+		if (text.size() > 2 && text[0] == '0') {
+			const char c = text[1];
+			if (c == 'x' || c == 'X') { base = 16; off = 2; }
+			else if (c == 'b' || c == 'B') { base = 2; off = 2; }
+			else if (c == 'o' || c == 'O') { base = 8; off = 2; }
+		}
+		BigInt v = 0;
+		for (size_t i = off; i < text.size(); i++) {
+			const char c = text[i];
+			if (c == '_') continue;
+			unsigned d = 0;
+			if (c >= '0' && c <= '9') d = (unsigned)(c - '0');
+			else if (c >= 'a' && c <= 'f') d = (unsigned)(c - 'a' + 10);
+			else if (c >= 'A' && c <= 'F') d = (unsigned)(c - 'A' + 10);
+			v *= base;
+			v += d;
+		}
+		if (neg) v = -v;
+		return V(vint(v));
+	}
+	double d = std::stod(text);
+	return V(vnum(neg ? -d : d));
 }
 std::any Interp::visitStringExpr(SigilCore::StringExprContext *ctx) {
 	const auto lit = parseStringLiteral(ctx->getText());
@@ -751,7 +785,7 @@ std::any Interp::visitEnumExpr(SigilCore::EnumExprContext *ctx) {
 		const std::string name = item->IDENTIFIER()->getText();
 		V v = item->expr() ? eval(item->expr()) : vnum(next);
 		cls->fields[name] = v;
-		next = (v->typeName() == "number") ? std::static_pointer_cast<NumV>(v)->value + 1 : next + 1;
+		next = (v->typeName() == "Number") ? std::static_pointer_cast<NumV>(v)->asDouble() + 1 : next + 1;
 	}
 	return V(vclass(cls));
 }
@@ -1028,8 +1062,18 @@ std::any Interp::visitPrefixOperation(SigilCore::PrefixOperationContext *ctx) {
 
 std::any Interp::visitPostfixOperation(SigilCore::PostfixOperationContext *ctx) {
 	V old = eval(ctx->expr());
-	double next = std::static_pointer_cast<NumV>(old)->value + (ctx->children[1]->getText() == "++" ? 1 : -1);
-	assignTo(ctx->expr(), vnum(next));
+	auto n = std::dynamic_pointer_cast<NumV>(old);
+	if (!n) throw SigilThrow{vnull(), ErrKind::Type, "++/-- 只能用于数字"};
+	const bool inc = ctx->children[1]->getText() == "++";
+	V next;
+	if (n->isInt) {
+		BigInt iv = n->iv;
+		if (inc) iv += 1; else iv -= 1;
+		next = vint(iv);
+	} else {
+		next = vnum(inc ? n->dv + 1 : n->dv - 1);
+	}
+	assignTo(ctx->expr(), next);
 	return V(old);
 }
 
