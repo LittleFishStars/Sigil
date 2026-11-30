@@ -7,7 +7,7 @@ Sigil（符印语）的编辑器支持：**语法高亮** + **智能补全** + *
 | 功能 | 说明 |
 | --- | --- |
 | 语法高亮 | `.sig` 主语言、`.sigh` 头文件语言两套 TextMate 语法 |
-| 补全 | 关键字（18 个带骨架、选中即展开）、37 个魔法名、内置导出（`@print` `@main` …）、本文档定义的 `let/const/fun/class/enum/struct` 名字；`.sigh` 里额外补类型名；输入 `@` / `$` 只给对应类别 |
+| 补全 | **打字即弹候选**；关键字（18 个带骨架、选中即展开）、37 个魔法名、内置导出（`@print` `@main` …）、本文档定义的 `let/const/fun/class/enum/struct` 名字；`.sigh` 里额外补类型名；输入 `@` / `$` 只给对应类别 |
 | 精确 scope | 变量 `variable.other`、形参 `variable.parameter`、类型注解 `support.type`、基类 `entity.other.inherited-class`、调用名 `entity.name.function.call`、魔法名 `variable.language.magic` |
 | 悬停 | 关键字 / 魔法名 / 内置导出各一句说明 |
 | 片段 | `when` `main` `fun` `class` `enum` `struct` `for` `foreach` `try` `switch` |
@@ -22,7 +22,7 @@ cd editors/vscode
 npm install
 npm run compile
 npx @vscode/vsce package --no-dependencies
-code --install-extension sigil-0.4.4.vsix
+code --install-extension sigil-0.4.5.vsix
 ```
 
 ```bash
@@ -58,6 +58,7 @@ npm install && npm run compile
 
 | 版本 | 内容 |
 | --- | --- |
+| 0.4.5 | 输入即弹候选（默认开 quickSuggestions，关闭时自动补偿触发） |
 | 0.4.4 | 关键字补全带骨架（18 个可展开片段）+ 排序优先 |
 | 0.4.3 | 普通注释压暗（`#5A7050`），文档 tag 仍亮青 |
 | 0.4.2 | 修中文文件错色（码点下标 vs 字节偏移），多行注释按行输出 |

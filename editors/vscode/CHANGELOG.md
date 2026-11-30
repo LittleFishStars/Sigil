@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.5
+
+- **输入即弹候选**：`configurationDefaults` 里默认打开 `editor.quickSuggestions`（other: on）、
+  `editor.quickSuggestionsDelay: 10`、`editor.suggestOnTriggerCharacters`、`editor.suggest.showKeywords`，
+  打字时自动出现候选列表，不必按 Ctrl+Space
+- 兜底：若检测到用户把 `editor.quickSuggestions` 关了，则在输入标识符字符后主动
+  `editor.action.triggerSuggest` 补触发（用户设置仍然优先，不会被强行改写）
+
+
 ## 0.4.4
 
 - 补全前的关键字现在带骨架，选中即展开：`let` / `const` / `fun` / `class` / `enum` / `struct` /

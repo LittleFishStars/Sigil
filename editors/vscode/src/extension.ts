@@ -176,6 +176,22 @@ export function activate(context: vscode.ExtensionContext) {
 		// 语义高亮：由解释器解析后返回 token 流（比 TextMate 正则准确，注释里的代码不会被高亮）
 		vscode.languages.registerDocumentSemanticTokensProvider(selector, new SigilSemanticTokensProvider(), legend),
 	);
+
+	/* 输入即弹候选兜底：若用户的 editor.quickSuggestions 被关掉，就在输入标识符字符后手动触发一次 */
+	const qs = vscode.workspace.getConfiguration("editor").get<unknown>("quickSuggestions");
+	const qsOn = qs === true || (typeof qs === "object" && qs !== null && (qs as Record<string, string>).other === "on");
+	if (!qsOn && typeof vscode.workspace.onDidChangeTextDocument === "function") {
+		context.subscriptions.push(
+			vscode.workspace.onDidChangeTextDocument((e) => {
+				const ed = vscode.window.activeTextEditor;
+				if (!ed || ed.document !== e.document) return;
+				if (e.contentChanges.length !== 1) return;
+				const text = e.contentChanges[0].text;
+				if (!/^[A-Za-z_@$]$/.test(text)) return;
+				void vscode.commands.executeCommand("editor.action.triggerSuggest");
+			}),
+		);
+	}
 }
 
 export function deactivate() {}
