@@ -166,7 +166,7 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
              const std::string &filename, int maxConcurrency, long maxSteps) {
 	(void)interp;
 	(void)host;
-	if (maxConcurrency <= 0) maxConcurrency = 16;
+	// maxConcurrency <= 0 表示不限制：每个事件都直接起线程
 
 	// 所有线程共享同一个 Host（触发器表）与同一份全局作用域
 	auto sharedHost = std::make_shared<Host>();
@@ -241,8 +241,8 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 		}
 		if (!ok) continue;
 
-		// 并发上限：超过就先等最早的任务完成
-		if (running.load() >= maxConcurrency) {
+		// 默认不设上限：超出 maxConcurrency 时才排队（maxConcurrency<=0 表示无限）
+		if (maxConcurrency > 0 && running.load() >= maxConcurrency) {
 			if (!tasks.empty()) { tasks.front().wait(); tasks.erase(tasks.begin()); running--; }
 		}
 		running++;

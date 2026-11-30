@@ -37,7 +37,7 @@ static V hostStr(const std::vector<V> &args, const std::map<std::string, V> &) {
 
 int main(int argc, char **argv) {
 	if (argc < 2) {
-		std::cerr << "用法: sigil-cpp [--tokens [文件]] <file.sig>" << std::endl;
+		std::cerr << "用法: sigil-cpp [--tokens|--format|--serve] <file.sig>" << std::endl;
 		return 2;
 	}
 	// --tokens：从 stdin 或文件读源码，输出高亮用 token 流（供编辑器语义高亮）
@@ -59,7 +59,7 @@ int main(int argc, char **argv) {
 	}
 	// --serve <文件>：常驻宿主模式（@导出 走 stdout RPC，事件走 stdin）
 	if (std::string(argv[1]) == "--serve" && argc >= 3) {
-		int workers = 16; // 同时执行的 事件线程上限
+		int workers = 0; // 0 = 不限制并发（每个事件一个线程）
 		long maxSteps = 0;
 		for (int i = 3; i < argc; i++) {
 			if (std::string(argv[i]) == "--workers" && i + 1 < argc) workers = std::atoi(argv[++i]);
