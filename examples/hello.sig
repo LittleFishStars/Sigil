@@ -62,8 +62,9 @@ try {
 label;
 
 let x = 2;
-@print(switch x{case 1: 'one';
-case 2: 'two';
-default : 'other';
-};
-);
+
+@print(switch x {
+    case 1: 'one';
+    case 2: 'two';
+    default: 'other';
+});
