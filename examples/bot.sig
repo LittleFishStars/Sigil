@@ -1,3 +1,5 @@
 include 'bot.sigh';
 
-when @g
+when @get_message(text, nick, qq, msgId, isGroup, groupId, atSelf) {
+    
+}

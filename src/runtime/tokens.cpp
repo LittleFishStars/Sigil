@@ -241,10 +241,16 @@ void printHeaderTokens(const std::string &source) {
 		case SigilHeaderLexer::DOC_COMMENT:
 			out(start, len, "comment");
 			break;
-		case SigilHeaderLexer::NS:
-			out(start, 1, "punctuation");
-			out(start + 1, len - 1, "function");
+		case SigilHeaderLexer::NS: {
+			// NS 规则把行尾的 \n（或 ;）也吃进 token，先剥掉再发，
+			// 否则名字长度跨行，插件端按跨行截断只给第一个字符上色
+			std::string nsText = t->getText();
+			while (!nsText.empty() && (nsText.back() == '\n' || nsText.back() == '\r' || nsText.back() == ';'))
+				nsText.pop_back();
+			if (nsText.size() >= 1) out(start, 1, "punctuation");
+			if (nsText.size() >= 2) out(start + 1, nsText.size() - 1, "function");
 			break;
+		}
 		case SigilHeaderLexer::IDENTIFIER: {
 			// 上下文判定：前一个非隐藏 token 是 '~' 或 '@' → 名字；':' 后 → 类型；否则参数名
 			// （隐藏通道里注释已剔除，直接看 token 序）

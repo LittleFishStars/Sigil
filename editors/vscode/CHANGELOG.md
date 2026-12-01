@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.8 - 2026-12-01
+- 修 `#bot` 命名空间逐字符变色（b 一个色、ot 另一个色）：SigilHeader 的 NS 词法规则
+  会把行尾换行符吃进 token（`#bot\n` 长度 5），高亮端按 4 字节发 function，
+  跨到下一行的部分被插件"跨行截断"压成 1 字符 —— 只有 b 拿到语义色，ot 露给
+  TextMate 变成另一色。解释器发 NS 前先剥离尾部 \n/\r/;，
+  `#` punctuation + 名字整体 function，一个字符都不漏
+
 ## 0.5.7 - 2026-12-01
 
 - 修打 `@g` 时 `~@get_message` 不出现在候选里：label 的 `~@` 前缀会干扰 VS Code
