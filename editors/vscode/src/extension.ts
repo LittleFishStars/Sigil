@@ -159,12 +159,16 @@ class SigilCompletionProvider implements vscode.CompletionItemProvider {
 			detail?: string,
 			doc?: string,
 			sortGroup = "2",
+			insert?: string,
 		) => {
 			if (seen.has(label)) return;
 			seen.add(label);
 			const item = new vscode.CompletionItem(label, kind);
 			item.detail = detail;
 			item.sortText = sortGroup + label; // 关键字排最前，变量/内置其次
+			// VS Code 的替换范围只覆盖 @ 后面的单词；label 带 @ 前缀时必须显式给插入文本，
+			// 否则回车应用会变成 @@名字
+			if (insert !== undefined) item.insertText = new vscode.SnippetString(insert);
 			if (doc) item.documentation = new vscode.MarkdownString(doc);
 			items.push(item);
 		};
@@ -177,7 +181,8 @@ class SigilCompletionProvider implements vscode.CompletionItemProvider {
 				decl.isTrigger ? `触发器：(${decl.params.join(", ")})` : `(${decl.params.join(", ")}) -> ${decl.returns ?? "null"}`;
 			for (const decl of resolveIncludes(document)) {
 				const label = decl.isTrigger ? `~@${decl.name}` : `@${decl.name}`;
-				push(label, vscode.CompletionItemKind.Function, "头文件声明", params(decl), "1");
+				// 插入只写名字：用户已经打了 @（~@ 时 @ 也在替换范围之前）
+				push(label, vscode.CompletionItemKind.Function, "头文件声明", params(decl), "1", decl.name);
 			}
 			// 本文档里的声明（头文件编辑器自身）
 			const headerRe = /(~?)@([A-Za-z_][A-Za-z0-9_.]*)\s*\(([^)]*)\)\s*(?:->\s*([A-Za-z_][A-Za-z0-9_.]*))?\s*;/g;
@@ -191,6 +196,8 @@ class SigilCompletionProvider implements vscode.CompletionItemProvider {
 					vscode.CompletionItemKind.Function,
 					"文档内声明",
 					isTrigger ? `触发器：(${ps.join(", ")})` : `(${ps.join(", ")}) -> ${m[4] ?? "null"}`,
+					"1",
+					m[2],
 				);
 			}
 			return new vscode.CompletionList(items, false);
