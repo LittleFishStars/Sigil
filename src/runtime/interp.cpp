@@ -59,6 +59,7 @@ struct CollectingErrorListener : BaseErrorListener {
 } // namespace
 
 Interp::Interp(std::shared_ptr<Host> host, ScopeP sharedGlobals) : host_(std::move(host)) {
+	current() = this; // 本线程的"当前 interp"指向自己（后来者覆盖：worker 线程以 worker 为准）
 	globals_ = sharedGlobals ? sharedGlobals : std::make_shared<Scope>();
 	scope_ = globals_;
 	if (sharedGlobals) {
@@ -753,9 +754,13 @@ V Interp::makeFunction(SigilCore::FuncExpressionContext *ctx, bool isMethod) {
 		}
 	}
 	spec.isMethod = isMethod;
-	auto fv = std::dynamic_pointer_cast<FuncV>(vfunc(spec, "", isMethod, [this, body = ctx->block()](const std::vector<V> &, const std::map<std::string, V> &, V) -> V {
+	auto fv = std::dynamic_pointer_cast<FuncV>(vfunc(spec, "", isMethod, [body = ctx->block()](const std::vector<V> &, const std::map<std::string, V> &, V) -> V {
+		// 在「当前正在执行的解释器」上求值函数体：
+		// 函数可能在别的 interp（worker 线程）里被调用，this 捕获的是声明时的 mainInterp，
+		// 会用错作用域（触发器局部变量在 worker，mainInterp 看不见 → "未定义的变量"）
+		Interp* cur = current();
 		try {
-			return evalBodyInCurrent(body);
+			return cur->evalBodyInCurrent(body);
 		} catch (const ReturnSignal &r) {
 			return r.value;
 		}

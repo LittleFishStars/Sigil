@@ -113,6 +113,8 @@ struct Host {
 class Interp : public SigilCoreBaseVisitor {
 public:
 	explicit Interp(std::shared_ptr<Host> host, ScopeP sharedGlobals = nullptr);
+	/** 当前线程正在执行的解释器（FuncV 闭包体在调用方 interp 上求值用） */
+	static Interp*& current() { static thread_local Interp* cur = nullptr; return cur; }
 	/** 共享的全局作用域（多 worker 时复用同一份，变量读写已加锁） */
 	ScopeP globals() const { return globals_; }
 	/** 按名字执行触发器（@main 等），没有注册返回 null */
