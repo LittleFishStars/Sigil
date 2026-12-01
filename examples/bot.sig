@@ -33,8 +33,8 @@ when @get_message(text, nick, qq, msgId, isGroup, groupId, atSelf) {
                     at = true,
                     atUser = qq,
                 );
-            }
-        }
+            };
+        };
     } else {
         @send(
             target = qq,
@@ -43,5 +43,6 @@ when @get_message(text, nick, qq, msgId, isGroup, groupId, atSelf) {
             quote = true,
             quoteId = msgId,
         );
-    }
+    };
+    @chat.save(msgId);
 };

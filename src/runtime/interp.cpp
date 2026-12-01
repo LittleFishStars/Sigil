@@ -1041,11 +1041,16 @@ namespace sigil {
 std::vector<V> Interp::evalArgs(SigilCore::CallArgsContext *ctx, std::map<std::string, V> *named) {
 	std::vector<V> args;
 	if (!ctx) return args;
-	if (auto *pos = ctx->posArgs())
-		for (auto *e : pos->expr()) args.push_back(eval(e));
-	if (auto *ns = ctx->namedArgs())
-		for (auto *na : ns->namedArg())
+	for (auto *item : ctx->argItem()) {
+		if (auto *na = dynamic_cast<SigilCore::NamedArgItemContext *>(item)) {
 			if (named) (*named)[na->IDENTIFIER()->getText()] = eval(na->expr());
+		} else if (auto *na2 = dynamic_cast<SigilCore::NamedAssignArgItemContext *>(item)) {
+			// 名字 = 值（等号写法），与冒号等价
+			if (named) (*named)[na2->IDENTIFIER()->getText()] = eval(na2->expr());
+		} else if (auto *pa = dynamic_cast<SigilCore::PosArgItemContext *>(item)) {
+			args.push_back(eval(pa->expr()));
+		}
+	}
 	return args;
 }
 

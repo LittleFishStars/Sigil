@@ -253,7 +253,7 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 	auto sharedHost = std::make_shared<Host>();
 	RpcHub hub;
 	sharedHost->fallback = [&hub](const std::string &name, const std::vector<V> &args,
-	                              const std::map<std::string, V> &) -> V {
+	                              const std::map<std::string, V> &named) -> V {
 		const long long id = hub.begin();
 		std::string line = "{\"rpc\":\"" + name + "\",\"id\":" + std::to_string(id) + ",\"args\":[";
 		for (size_t k = 0; k < args.size(); k++) {
@@ -261,6 +261,17 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 			line += toJson(args[k]);
 		}
 		line += "]";
+		// 命名实参也要发给宿主：宿主实现按参数名取值
+		if (!named.empty()) {
+			line += ",\"named\":{";
+			bool first = true;
+			for (const auto &[key, value] : named) {
+				if (!first) line += ",";
+				first = false;
+				line += "\"" + jsonEscape(key) + "\":" + toJson(value);
+			}
+			line += "}";
+		}
 		if (!t_currentToken.empty()) line += ",\"token\":\"" + jsonEscape(t_currentToken) + "\"";
 		line += "}";
 		emitLine(line);
