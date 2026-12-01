@@ -3,6 +3,7 @@
  * 补全来源：语言关键字、37 个魔法名、内置导出、当前文档里定义的名字、头文件里的类型。
  */
 import * as vscode from "vscode";
+import * as fs from "fs";
 import { build, runActiveFile, runSelection, runWithArgs, stop } from "./runner";
 import { SigilSemanticTokensProvider, legend } from "./semantic";
 import { SigilFormatterProvider } from "./formatter";
@@ -77,6 +78,75 @@ function collectSymbols(text: string): Map<string, vscode.CompletionItemKind> {
 	return out;
 }
 
+/** 头文件里的声明：~@ 触发器 / @ 导出 */
+interface HeaderDecl {
+	name: string;
+	isTrigger: boolean;
+	params: string[];
+	returns?: string;
+}
+
+/** 解析 .sigh 内容（轻量正则，不调解释器；语法容错） */
+export function parseHeaderDecls(text: string): HeaderDecl[] {
+	const out: HeaderDecl[] = [];
+	const re = /^[ \t]*(~?)@([A-Za-z_][A-Za-z0-9_.]*)[ \t]*\(([^)]*)\)[ \t]*(?:->[ \t]*([A-Za-z_][A-Za-z0-9_.]*))?[ \t]*;/gm;
+	while (true) {
+		const m = re.exec(text);
+		if (m === null) break;
+		const params = m[3]
+			.split(",")
+			.map((part) => part.trim())
+			.filter(Boolean)
+			.map((part) => part.split(":")[0].trim());
+		out.push({ name: m[2], isTrigger: m[1] === "~", params, returns: m[4] });
+	}
+	return out;
+}
+
+/** 找出脚本 include 的头文件并读回声明；找不到文件就静默跳过 */
+export function resolveIncludes(document: vscode.TextDocument): HeaderDecl[] {
+	const text = document.getText();
+	const decls: HeaderDecl[] = [];
+	const seenFiles = new Set<string>();
+	const includeRe = /\binclude\s+(?:'([^']+)'|"([^"]+)")/g;
+	const baseDir = document.uri.path.replace(/\/[^/]*$/, "");
+	while (true) {
+		const m = includeRe.exec(text);
+		if (m === null) break;
+		const rel = m[1] ?? m[2];
+		if (rel === undefined || rel.length === 0) continue;
+		// 相对脚本目录；也试工作区根
+		const candidates = [vscode.Uri.file(`${baseDir}/${rel}`)];
+		const root = vscode.workspace.getWorkspaceFolder(document.uri);
+		if (root) candidates.push(vscode.Uri.joinPath(root.uri, rel));
+		// 纯文件名再兜底搜一次打开的头文件编辑器
+		for (const uri of candidates) {
+			const key = uri.toString();
+			if (seenFiles.has(key)) continue;
+			seenFiles.add(key);
+			try {
+				const bytes = vscode.workspace.textDocuments.find((d) => d.uri.toString() === key)?.getText()
+					?? fs.readFileSync(uri.fsPath, "utf8");
+				decls.push(...parseHeaderDecls(bytes));
+				break;
+			} catch {
+				// 文件不存在，试下一个候选
+			}
+		}
+		// 最后兜底：当前已打开的任意 .sigh（同名匹配）
+		for (const doc of vscode.workspace.textDocuments) {
+			if (doc.languageId !== "sigil-header") continue;
+			const key = doc.uri.toString();
+			if (seenFiles.has(key)) continue;
+			if (!doc.uri.fsPath.endsWith(rel)) continue;
+			seenFiles.add(key);
+			decls.push(...parseHeaderDecls(doc.getText()));
+			break;
+		}
+	}
+	return decls;
+}
+
 class SigilCompletionProvider implements vscode.CompletionItemProvider {
 	provideCompletionItems(document: vscode.TextDocument, position: vscode.Position) {
 		const linePrefix = document.lineAt(position).text.slice(0, position.character);
@@ -99,13 +169,30 @@ class SigilCompletionProvider implements vscode.CompletionItemProvider {
 			items.push(item);
 		};
 
-		// 1) 刚打了 @：内置导出 + 头文件里声明过的导出
+		// 1) 刚打了 @：内置导出 + include 头文件里的声明 + 本文档声明
 		if (/@[A-Za-z_]*$/.test(linePrefix)) {
 			for (const [name, doc] of BUILTINS) push(name, vscode.CompletionItemKind.Function, "内置导出", doc, "1");
-			const headerRe = /@([A-Za-z_][A-Za-z0-9_.]*)\s*\(/g;
+			// include 的头文件（含未保存的编辑器内容）
+			const params = (decl: HeaderDecl) =>
+				decl.isTrigger ? `触发器：(${decl.params.join(", ")})` : `(${decl.params.join(", ")}) -> ${decl.returns ?? "null"}`;
+			for (const decl of resolveIncludes(document)) {
+				const label = decl.isTrigger ? `~@${decl.name}` : `@${decl.name}`;
+				push(label, vscode.CompletionItemKind.Function, "头文件声明", params(decl), "1");
+			}
+			// 本文档里的声明（头文件编辑器自身）
+			const headerRe = /(~?)@([A-Za-z_][A-Za-z0-9_.]*)\s*\(([^)]*)\)\s*(?:->\s*([A-Za-z_][A-Za-z0-9_.]*))?\s*;/g;
 			const text = document.getText();
 			let m: RegExpExecArray | null;
-			while ((m = headerRe.exec(text)) !== null) push("@" + m[1], vscode.CompletionItemKind.Function, "文档内声明");
+			while ((m = headerRe.exec(text)) !== null) {
+				const isTrigger = m[1] === "~";
+				const ps = m[3].split(",").map((x) => x.trim()).filter(Boolean).map((x) => x.split(":")[0].trim());
+				push(
+					`${m[1]}@${m[2]}`,
+					vscode.CompletionItemKind.Function,
+					"文档内声明",
+					isTrigger ? `触发器：(${ps.join(", ")})` : `(${ps.join(", ")}) -> ${m[4] ?? "null"}`,
+				);
+			}
 			return new vscode.CompletionList(items, false);
 		}
 
