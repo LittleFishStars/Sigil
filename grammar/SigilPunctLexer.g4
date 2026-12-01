@@ -14,6 +14,5 @@ COMMA    : ',' ;
 COLON    : ':' ;
 DOLLAR   : '$' ;
 AT       : '@' ;
-DOTDOT   : '..' ;   // 区间切片（l[0..2]）
 DOT      : '.' ;
 ARROW    : '->' ;
