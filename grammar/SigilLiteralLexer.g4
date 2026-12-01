@@ -6,8 +6,10 @@ fragment BIN    : [01_]+ ;
 fragment OCT    : [0-7_]+ ;
 fragment HEX    : [0-9a-fA-F_]+ ;
 
+// 小数点后必须有数字：`0..2` 里的 `0.` 不能被吃成浮点（否则区间切片的 .. 失效，
+// 整个 when 块会在解析错误恢复中被静默跳过）
 fragment DECIMAL
-    : DIGITS ( '.' DIGITS? )?
+    : DIGITS ( '.' DIGITS )?
     | '.' DIGITS
     ;
 fragment PREFIXED

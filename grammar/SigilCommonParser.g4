@@ -12,7 +12,7 @@ jumpLabel : '<' ( IDENTIFIER | NUMBER ) '>' ;	// 跳转目标：<名字> 或 <�
 
 pair : expr ':' expr ;						// 字典里的一项（键: 值）
 
-slice : expr? ':' expr? ( ':' expr? )? ;
+slice : expr? ( DOTDOT | ':' ) expr? ( ':' expr? )? ;
 
 // —— 形状分类规则（只给受限位置用）——
 literal     : ( '+' | '-' )? NUMBER | STRING | RAW_STRING | FORMAT_STRING | RAW_FORMAT_STRING | BOOLEAN | NULL ;
