@@ -1,5 +1,6 @@
 #include "runtime/interp.hpp"
 #include "runtime/tokens.hpp"
+#include "runtime/header.hpp"
 #include "runtime/format.hpp"
 #include "runtime/bridge.hpp"
 #include <fstream>
@@ -39,6 +40,21 @@ int main(int argc, char **argv) {
 	if (argc < 2) {
 		std::cerr << "用法: sigil-cpp [--tokens|--format|--serve] <file.sig>" << std::endl;
 		return 2;
+	}
+	// --header-docs <文件.sigh>：输出该头文件声明的 JSON（含 /// 文档注释），供编辑器 hover
+	if (std::string(argv[1]) == "--header-docs") {
+		if (argc < 3) { std::cerr << "用法: sigil-cpp --header-docs <文件.sigh>" << std::endl; return 2; }
+		std::ifstream tf(argv[2]);
+		if (!tf) { std::cerr << "读不了文件 " << argv[2] << std::endl; return 2; }
+		std::stringstream ts;
+		ts << tf.rdbuf();
+		try {
+			sigil::printHeaderDocsJson(sigil::parseHeader(ts.str(), argv[2]));
+		} catch (const std::exception &e) {
+			std::cerr << e.what() << std::endl;
+			return 1;
+		}
+		return 0;
 	}
 	// --tokens-header：头文件语言（.sigh）的 token 流
 	if (std::string(argv[1]) == "--tokens-header") {

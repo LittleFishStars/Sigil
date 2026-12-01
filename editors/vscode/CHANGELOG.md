@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.9 - 2026-12-01
+
+- 头文件支持 `///` 文档注释：紧贴声明上一行起，每行 `///` 前缀；行内 `:name text`
+  给参数加解释，多行同名合并。配套：
+  - 解释器新增 `--header-docs <文件>`，输出声明的 JSON（name/isTrigger/params/summary/paramDocs）
+  - 插件补全的 detail 与 documentation 直接显示 summary 与参数解释
+  - 悬停在 `@名字` / `~@名字` 上显示该声明的头文件文档（Markdown 列表）
+  - 未保存的脏头文件回退纯正则解析（无文档但补全可用）
+
 ## 0.5.8 - 2026-12-01
 - 修 `#bot` 命名空间逐字符变色（b 一个色、ot 另一个色）：SigilHeader 的 NS 词法规则
   会把行尾换行符吃进 token（`#bot\n` 长度 5），高亮端按 4 字节发 function，

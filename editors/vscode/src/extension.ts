@@ -4,6 +4,8 @@
  */
 import * as vscode from "vscode";
 import * as fs from "fs";
+import * as cp from "child_process";
+import { findInterpreter } from "./runner";
 import { build, runActiveFile, runSelection, runWithArgs, stop } from "./runner";
 import { SigilSemanticTokensProvider, legend } from "./semantic";
 import { SigilFormatterProvider } from "./formatter";
@@ -84,6 +86,8 @@ interface HeaderDecl {
 	isTrigger: boolean;
 	params: string[];
 	returns?: string;
+	summary?: string;
+	paramDocs?: Record<string, string>;
 }
 
 /** 解析 .sigh 内容（轻量正则，不调解释器；语法容错） */
@@ -101,6 +105,17 @@ export function parseHeaderDecls(text: string): HeaderDecl[] {
 		out.push({ name: m[2], isTrigger: m[1] === "~", params, returns: m[4] });
 	}
 	return out;
+}
+
+/** 用解释器的 --header-docs 解析 .sigh（含 /// 文档注释）；失败回退纯正则 */
+export function headerDocs(fsPath: string): HeaderDecl[] {
+	try {
+		const { cmd } = findInterpreter();
+		const out = cp.execFileSync(cmd, ["--header-docs", fsPath], { encoding: "utf8", timeout: 5000 });
+		return JSON.parse(out) as HeaderDecl[];
+	} catch {
+		return parseHeaderDecls(fs.readFileSync(fsPath, "utf8"));
+	}
 }
 
 /** 找出脚本 include 的头文件并读回声明；找不到文件就静默跳过 */
@@ -125,9 +140,14 @@ export function resolveIncludes(document: vscode.TextDocument): HeaderDecl[] {
 			if (seenFiles.has(key)) continue;
 			seenFiles.add(key);
 			try {
-				const bytes = vscode.workspace.textDocuments.find((d) => d.uri.toString() === key)?.getText()
-					?? fs.readFileSync(uri.fsPath, "utf8");
-				decls.push(...parseHeaderDecls(bytes));
+				// 未保存的编辑器内容 → 用磁盘上的文件走 --header-docs（带 /// 文档）
+				const saved = fs.readFileSync(uri.fsPath, "utf8");
+				const openDoc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === key);
+				if (openDoc && openDoc.isDirty) {
+					decls.push(...parseHeaderDecls(openDoc.getText())); // 脏内容用正则（无文档）
+				} else {
+					decls.push(...headerDocs(uri.fsPath));
+				}
 				break;
 			} catch {
 				// 文件不存在，试下一个候选
@@ -181,14 +201,20 @@ class SigilCompletionProvider implements vscode.CompletionItemProvider {
 		if (/@[A-Za-z_]*$/.test(linePrefix)) {
 			for (const [name, doc] of BUILTINS) push(name, vscode.CompletionItemKind.Function, "内置导出", doc, "1");
 			// include 的头文件（含未保存的编辑器内容）
-			const params = (decl: HeaderDecl) =>
-				decl.isTrigger ? `触发器：(${decl.params.join(", ")})` : `(${decl.params.join(", ")}) -> ${decl.returns ?? "null"}`;
+			const describe = (decl: HeaderDecl): { detail: string; doc?: string } => {
+				const sig = decl.isTrigger ? `触发器 (${decl.params.join(", ")})` : `(${decl.params.join(", ")}) -> ${decl.returns ?? "null"}`;
+				const lines: string[] = [];
+				if (decl.summary) lines.push(decl.summary);
+				for (const [k, v] of Object.entries(decl.paramDocs ?? {})) lines.push(`- **${k}**：${v}`);
+				return { detail: sig, doc: lines.length ? lines.join("\n\n") : undefined };
+			};
 			for (const decl of resolveIncludes(document)) {
 				const label = decl.isTrigger ? `~@${decl.name}` : `@${decl.name}`;
 				// 触发器：插入名字 + 全部参数占位（形参按位置绑定，参数名就是脚本里的变量名）
 				const ph = decl.params.map((pr, i) => "${" + (i + 1) + ":" + pr + "}").join(", ");
 				const insert = decl.isTrigger ? `${decl.name}(${ph}) {$0}` : decl.name;
-				push(label, vscode.CompletionItemKind.Function, "头文件声明", params(decl), "1", insert, decl.name);
+				const { detail, doc } = describe(decl);
+				push(label, vscode.CompletionItemKind.Function, detail, doc, "1", insert, decl.name);
 			}
 			// 本文档里的声明（头文件编辑器自身）
 			const headerRe = /(~?)@([A-Za-z_][A-Za-z0-9_.]*)\s*\(([^)]*)\)\s*(?:->\s*([A-Za-z_][A-Za-z0-9_.]*))?\s*;/g;
@@ -259,8 +285,23 @@ class SigilHoverProvider implements vscode.HoverProvider {
 		for (const [k, d] of BUILTINS) table.set(k, d);
 		for (const n of MAGIC_NAMES) table.set(`$${n}$`, `魔法名：${n}（在类里实现它即可重载对应运算符）`);
 		const doc = table.get(word);
-		if (!doc) return undefined;
-		return new vscode.Hover(new vscode.MarkdownString(`**${word}** — ${doc}`), range);
+		if (doc) return new vscode.Hover(new vscode.MarkdownString(`**${word}** — ${doc}`), range);
+		// 头文件声明：悬停在 @名字 / ~@名字 上显示 /// 文档
+		const line = document.lineAt(position).text;
+		const atMatch = /(?:~?@)([A-Za-z_][A-Za-z0-9_.]*)/.exec(line);
+		if (atMatch && position.character >= (line.indexOf(atMatch[0]) ?? 0)) {
+			const decls = resolveIncludes(document);
+			const decl = decls.find((d) => d.name === atMatch[1]);
+			if (decl) {
+				const md = new vscode.MarkdownString();
+				md.appendMarkdown(`**${decl.isTrigger ? "~@" : "@"}${decl.name}**（头文件声明）\n\n`);
+				if (decl.summary) md.appendText(decl.summary + "\n\n");
+				for (const [k, v] of Object.entries(decl.paramDocs ?? {}))
+					md.appendMarkdown(`- **${k}**：${v}\n`);
+				return new vscode.Hover(md, document.getWordRangeAtPosition(position));
+			}
+		}
+		return undefined;
 	}
 }
 

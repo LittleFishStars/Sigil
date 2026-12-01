@@ -17,9 +17,14 @@
 //   · 触发器声明用 `~@` 前缀，声明宿主会投递的事件名与参数形状；返回类型可省
 //
 // 因为隔离，这里的注释语法可以单独定义，与主语言不同：
-//   · 行注释   // ...
-//   · 块注释   /* ... */
-//   · 文档注释 ''' ... '''
+//   · 行注释     // ...
+//   · 块注释     /* ... */
+//   · 文档注释   ///（每行前缀，紧贴声明上一行起）；行内用 :name text 给参数加解释：
+//       /// 发送一条消息
+//       /// :target 发送目标，群 g:123 / 私聊 p:456
+//       /// :text 消息内容
+//       @send(target: str, text: str) -> null;
+//     归属规则：文档注释块紧贴的那条声明；归属由实现层（编辑器/文档工具）处理。
 // `#` 在本语言里只用于命名空间声明，不再兼作注释。
 grammar SigilHeader;
 options { language = Cpp; }
@@ -47,7 +52,8 @@ typeRef : IDENTIFIER ( '.' IDENTIFIER )* ;			// 可点分：qq.Message
 NS : '#' [A-Za-z_] [A-Za-z_0-9]* ( '.' [A-Za-z_0-9]+ )* ( '\r'? '\n' | ';' | EOF ) ;
 
 // 注释（都进隐藏通道：parser 不看，但工具仍能读到文档注释）
-LINE_COMMENT  : '//' ~[\r\n]* -> channel(HIDDEN) ;
+LINE_COMMENT  : '//' ~[/\r\n] ~[\r\n]* -> channel(HIDDEN) ;   // '/' 开头不算行注释（避免吃掉 ///）
+DOC_LINE      : '///' ~[\r\n]* ( '\r'? '\n' | EOF ) -> channel(HIDDEN) ;  // 文档注释：整行一条
 BLOCK_COMMENT : '/*' .*? '*/' -> channel(HIDDEN) ;
 DOC_COMMENT   : '\'\'\'' .*? '\'\'\'' -> channel(HIDDEN) ;
 
