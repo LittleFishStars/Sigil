@@ -1,7 +1,9 @@
 // Sigil 值模型（C++17）：参考 Python —— 一切皆对象，类/实例/方法/魔法名
 #pragma once
 #include <stdio.h>
-// boost 1.92 的 istream_peek 直接用全局 EOF，某些标准库组合下 <cstdio> 只给 std::EOF
+// boost 1.92 的 istream_peek 直接用全局 EOF，某些标准库组合下 <cstdio> 只给 std::EOF。
+// 注意：生成的 ANTLR 头文件（SigilHeaderParser.h 等）里有 EOF() 方法，
+// 包含它们的翻译单元必须用 #pragma push_macro("EOF") / pop_macro("EOF") 隔离。
 #ifndef EOF
 #define EOF (-1)
 #endif

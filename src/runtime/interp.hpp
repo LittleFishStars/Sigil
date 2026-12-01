@@ -123,6 +123,8 @@ public:
 	      const std::vector<std::string> &args = {});
 	/** 只执行顶层声明（let/const/fun/class/enum/struct/when），给线程池的从 worker 用 */
 	V runDeclarations(const std::string &source, const std::string &filename = "<source>");
+	/** include 头文件的搜索目录（默认 = 脚本所在目录） */
+	std::vector<std::string> includeDirs;
 	/** 上一次 run 传入的运行参数 */
 	const std::vector<std::string> &runArgs() const { return runArgs_; }
 	/** 单次执行（一次 run 或一个事件）的步数上限，防止死循环拖死宿主 */

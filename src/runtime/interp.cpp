@@ -154,6 +154,10 @@ V Interp::eval(tree::ParseTree *t) {
 V Interp::run(const std::string &source, const std::string &filename,
               const std::vector<std::string> &args) {
 	runArgs_ = args;
+	if (!filename.empty() && filename != "<source>") {
+		const auto pos = filename.find_last_of('/');
+		if (pos != std::string::npos) includeDirs.push_back(filename.substr(0, pos));
+	}
 	quit_ = false;
 	inputs_.push_back(std::make_unique<ANTLRInputStream>(source));
 	auto &input = *inputs_.back();
@@ -228,6 +232,10 @@ static std::string triggerName(SigilCore::TriggerExprContext *tr) {
 }
 
 V Interp::runDeclarations(const std::string &source, const std::string &filename) {
+	if (!filename.empty() && filename != "<source>") {
+		const auto pos = filename.find_last_of('/');
+		if (pos != std::string::npos) includeDirs.push_back(filename.substr(0, pos));
+	}
 	inputs_.push_back(std::make_unique<ANTLRInputStream>(source));
 	auto &input = *inputs_.back();
 	lexers_.push_back(std::make_unique<SigilLexer>(&input));

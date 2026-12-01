@@ -1,5 +1,6 @@
 // 宿主桥：多 worker 线程，每个 worker 独立解释器实例（状态隔离），RPC 输出加锁
 #include "bridge.hpp"
+#include "header.hpp"
 #include <atomic>
 #include <condition_variable>
 #include <cstdio>
@@ -11,6 +12,7 @@
 #include <thread>
 #include <chrono>
 #include <algorithm>
+#include <set>
 
 namespace sigil {
 
@@ -276,6 +278,35 @@ int runServe(Interp &interp, const std::shared_ptr<Host> &host, const std::strin
 		mainInterp.runDeclarations(source, filename);
 	} catch (const SigilThrow &e) {
 		emitLine("{\"error\":\"" + jsonEscape(e.message) + "\"}");
+		return 1;
+	}
+
+	// ①½ 读头文件：校验脚本里的 when/@导出 与声明一致（多声明不算错，缺声明告警）
+	try {
+		const auto pos = filename.find_last_of('/');
+		const std::string baseDir = pos == std::string::npos ? std::string(".") : filename.substr(0, pos);
+		auto decls = loadHeadersFor(mainInterp, source, filename);
+		(void)baseDir;
+		std::set<std::string> declaredTriggers, declaredExports;
+		for (auto &d : decls) {
+			if (getenv("SIGIL_HDR_DEBUG"))
+				std::cerr << "[chk] 头文件声明 " << (d.isTrigger ? "~@" : "@") << d.name << "\n";
+			(d.isTrigger ? declaredTriggers : declaredExports).insert(d.name);
+		}
+		std::set<std::string> scriptTriggers, scriptExports;
+		for (auto &[name, _] : sharedHost->triggers) {
+			if (getenv("SIGIL_HDR_DEBUG")) std::cerr << "[chk] 脚本触发器 @" << name << "\n";
+			scriptTriggers.insert(name);
+		}
+		for (auto &[name, _] : sharedHost->exports) scriptExports.insert(name);
+		for (auto &name : scriptTriggers)
+			if (!declaredTriggers.empty() && !declaredTriggers.count(name))
+				emitLine("{\"error\":\"脚本里的 when @" + jsonEscape(name) + " 没有在头文件里用 ~@ 声明\"}");
+		for (auto &name : scriptExports)
+			if (!declaredExports.empty() && !declaredExports.count(name) && name != "quit" && name != "log" && name != "print")
+				emitLine("{\"error\":\"脚本里的 @" + jsonEscape(name) + " 没有在头文件里声明\"}");
+	} catch (const std::exception &e) {
+		emitLine("{\"error\":\"" + jsonEscape(std::string(e.what())) + "\"}");
 		return 1;
 	}
 	auto sharedGlobals = mainInterp.globals();

@@ -4,15 +4,17 @@
 // 两者唯一的联系在主语言那边：脚本头部的 `include 'qq.sigh';` 是主语言的语句，
 // 解释器读到它再用本语言的 parser 去解析那个文件。
 //
-// 语法（一个文件只有两样东西）：
+// 语法（一个文件有三样东西）：
 //   #qq                                              ← 命名空间声明，必须是第一行可见内容
 //   @send(scope: str, text: str) -> bool;            ← 导出声明，可多条
 //   @now() -> int;
+//   ~@get_message(text: str) -> ...;                 ← 触发器声明（~ 前缀），可多条
 //
 // 说明：
 //   · 命名空间可点分（#qq.send），也可写成 `#qq;`
 //   · 声明里的名字可写全名（@qq.send）也可只写名字（@send，按命名空间补全）——补全规则留给实现层
 //   · 参数名必填、类型可选；类型名是自由标识符、可点分（qq.Message），语法层不校验类型体系
+//   · 触发器声明用 `~@` 前缀，声明宿主会投递的事件名与参数形状；返回类型可省
 //
 // 因为隔离，这里的注释语法可以单独定义，与主语言不同：
 //   · 行注释   // ...
@@ -28,8 +30,12 @@ header : namespaceDecl declaration* EOF ;
 namespaceDecl : NS ;								// #qq  或  #qq.send
 
 declaration
-	: '@' qualifiedName '(' ( param ( ',' param )* )? ')' ( '->' typeRef )? ';'
+	: exportDecl
+	| triggerDecl
 	;
+
+exportDecl  : '@' qualifiedName '(' ( param ( ',' param )* )? ')' ( '->' typeRef )? ';' ;
+triggerDecl : '~' '@' qualifiedName '(' ( param ( ',' param )* )? ')' ( '->' typeRef )? ';' ;
 
 param   : IDENTIFIER ( ':' typeRef )? ;				// 参数名必填，类型可选
 qualifiedName : IDENTIFIER ( '.' IDENTIFIER )* ;		// 可点分：qq.send
