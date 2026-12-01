@@ -100,8 +100,9 @@ export class SigilSemanticTokensProvider implements vscode.DocumentSemanticToken
 				lastLine = line;
 				lastEnd = -1;
 			}
-			// 同一行内不重叠
-			if (col <= lastEnd) continue;
+			// 同一行内不重叠：重叠才算丢弃，紧贴（col == lastEnd）是合法的相邻 token，
+			// 之前写成 <= 会把 "(text" 这种紧贴组合的第一个参数丢掉，回退成 TextMate 颜色
+			if (col < lastEnd) continue;
 			const len = lineAt[endOff] === line ? Math.max(1, colAt[endOff] - col) : 1;
 			builder.push(line, col, len, INDEX.get(t.kind)!, 0);
 			lastEnd = col + len;

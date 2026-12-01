@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.6 - 2026-12-01
+
+- 修语义 token 的相邻丢弃 bug：同行不重叠判定写成 `col <= lastEnd`，把**紧贴前一个
+  token** 的 identifier（如 `(text` 里紧贴括号的 `text`）误判为重叠丢弃，
+  该名字失去语义高亮、回退成 TextMate 的另一套颜色 —— 这就是参数里只有 `text`
+  颜色不同的原因。改为 `col < lastEnd`（真正重叠才丢弃）
+
 ## 0.5.5 - 2026-12-01
 
 - 触发器补全自动带全部参数：选 `~@get_message` 插入
