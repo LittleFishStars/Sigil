@@ -8,7 +8,7 @@
 #include "SigilCoreBaseVisitor.h"
 #include "SigilLexer.h"
 #include "antlr4-runtime.h"
-#include <cstdio>
+
 // 本 TU 不用 boost，不需要恢复 EOF 宏
 #include <set>
 #include <unordered_map>
@@ -140,7 +140,38 @@ void emitFString(size_t startByte, const std::string &text,
 		if (body[i] == '}' && i + 1 < body.size() && body[i + 1] == '}') { i += 2; continue; }
 		if (body[i] == '{') {
 			flushSegment(segStart, i);
-			const size_t close = body.find('}', i + 1);
+			// 插值可能嵌套（{if c { f"..." }}）：要匹配到与 { 配对的 }，
+			// 跳过内层 f-string 的 {} 与字符串里的 {}，否则 find('}') 会提前截断，
+			// 内层词法对残缺文本跑出的 token 全部错位
+			size_t close = std::string::npos;
+			{
+				int depth = 0;
+				size_t k = i;
+				while (k < body.size()) {
+					if (body[k] == 'f' || body[k] == 'r') {
+						// 可能是内层 f-string / r-string：跳过其引号体
+						size_t m = k;
+						while (m < body.size() && (body[m] == 'f' || body[m] == 'r')) m++;
+						if (m < body.size() && (body[m] == '"' || body[m] == '`' || body[m] == '\'')) {
+							const char innerQuote = body[m];
+							size_t e = m + 1;
+							while (e < body.size()) {
+								if (body[e] == '\\') { e += 2; continue; }
+								if (body[e] == innerQuote) break;
+								e++;
+							}
+							k = e + 1;
+							continue;
+						}
+					}
+					if (body[k] == '{') depth++;
+					else if (body[k] == '}') {
+						depth--;
+						if (depth == 0) { close = k; break; }
+					}
+					k++;
+				}
+			}
 			if (close == std::string::npos) { i++; continue; }
 			std::printf("%zu %zu punctuation\n", bodyByte + i, 1);
 			const std::string inner = body.substr(i + 1, close - i - 1);
@@ -161,11 +192,15 @@ void emitFString(size_t startByte, const std::string &text,
 				else if (tt >= SigilLexer::OP_ADD && tt <= SigilLexer::OP_ASSIGN_BIT_USR) k = "operator";
 				else if (tt == SigilLexer::WS) k = "";
 				else k = "punctuation";
-				if (!k.empty()) {
-					const size_t innerOff = (size_t)t->getStartIndex();
-					const size_t byteOff = innerOff < innerBytes.size() ? innerBytes[innerOff] : inner.size();
-					std::printf("%zu %zu %s\n", bodyByte + i + 1 + byteOff, t->getText().size(), k.c_str());
+				const size_t innerOff = (size_t)t->getStartIndex();
+				const size_t byteOff = innerOff < innerBytes.size() ? innerBytes[innerOff] : inner.size();
+				if (tt == SigilLexer::FORMAT_STRING || tt == SigilLexer::RAW_FORMAT_STRING) {
+					// 内层又是 f-string：递归展开（含它自己的插值），base 对齐到 inner 的文件位置
+					emitFString(bodyByte + i + 1 + byteOff, t->getText(), {});
+					continue;
 				}
+				if (!k.empty())
+					std::printf("%zu %zu %s\n", bodyByte + i + 1 + byteOff, t->getText().size(), k.c_str());
 			}
 			std::printf("%zu %zu punctuation\n", bodyByte + close, 1);
 			i = close + 1;

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.10 - 2026-12-01
+
+- 修复杂 f-string（插值内嵌套 f-string / 花括号）高亮错乱：
+  - `emitFString` 找插值结束 `}` 用 `find('}')`，插值里再有 `{`（如
+    `{if isGroup { f"在群{groupId}中" }}`）会提前截断，内层词法对残缺文本
+    跑出碎片 token（`sG`、`oup { f` 之类），高亮整体错位；
+    现改为按深度配对（跳过内层 f-string 的引号体与其中的花括号）
+  - 插值内部再遇到 f-string token 时递归 `emitFString` 展开
+    （之前整块被标成 punctuation，中文段颜色错误）
+  - 修复后逐字节核对：整个 f-string 无空洞（除空格）无重叠，
+    内层插值 `{groupId}`、`{text}` 均为正确 variable 色
+
 ## 0.5.9 - 2026-12-01
 
 - 头文件支持 `///` 文档注释：紧贴声明上一行起，每行 `///` 前缀；行内 `:name text`

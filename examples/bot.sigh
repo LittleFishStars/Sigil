@@ -4,9 +4,19 @@
 #bot
 
 // 触发器：宿主投递的事件，脚本里用 when @get_message 接收
+/// 宿主投递的每条消息事件；同一会话严格串行，不同会话并发
+/// :text 消息文本（去掉 @/图片等段后）
+/// :nick 群名片或昵称
+/// :qq 发送者 QQ 号
+/// :msgId 消息 ID（@chat.save / 引用回复用）
+/// :isGroup 是否群消息（bool）
+/// :groupId 群号，私聊为 0
+/// :atSelf 是否 @ 了机器人
 ~@get_message(text: str, nick: str, qq: num, msgId: str, isGroup: bool, groupId: num, atSelf: bool);
 
 // 导出：脚本里直接调用
+/// 用这个 Bot 的人设与记忆调用 AI，返回回复文本
+/// :content 发给 AI 的内容
 @ai(content: str) -> str;
 @memory.set(key: str, value: str) -> null;
 @memory.get(key: str) -> str;
@@ -15,4 +25,12 @@
 @chat.save(messageId: str) -> null;
 @chat.remove(messageId: str) -> bool;
 @chat.summary() -> str;
+/// 发送一条消息
+/// :target 群号或 QQ 号（会话键 g:123 / p:456 或纯数字）
+/// :kind 'group' 或 'private'
+/// :text 消息内容（上限 4000 字）
+/// :quote 是否引用消息
+/// :quoteId 被引用的消息 ID
+/// :at 是否 at
+/// :atUser 被 at 的人的 QQ 号
 @send(target: str, kind: str, text: str, quote: bool, quoteId: str, at: bool, atUser: str) -> null;
