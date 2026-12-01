@@ -1,9 +1,15 @@
 #include "tokens.hpp"
+// 头文件语言 token 流（SigilHeader 独立语法）。
+// values.hpp 为 boost 定义了宏 EOF；生成 parser 头里有 EOF() 方法，先解掉再包含，然后恢复。
+#undef EOF
+#include "SigilHeaderLexer.h"
+#include "SigilHeaderParser.h"
 #include "SigilCore.h"
 #include "SigilCoreBaseVisitor.h"
 #include "SigilLexer.h"
 #include "antlr4-runtime.h"
 #include <cstdio>
+// 本 TU 不用 boost，不需要恢复 EOF 宏
 #include <set>
 #include <unordered_map>
 
@@ -206,6 +212,76 @@ void printTokens(const std::string &source) {
 		if (kind.empty()) continue;
 		emitSpan(start, t->getText(), kind.c_str());
 		prevEnd = start + len;
+	}
+}
+
+void printHeaderTokens(const std::string &source) {
+	antlr4::ANTLRInputStream input(source);
+	SigilHeaderLexer lexer(&input);
+	lexer.removeErrorListeners();
+	antlr4::CommonTokenStream tokens(&lexer);
+	tokens.fill();
+	const std::vector<size_t> cpBytes = codePointBytes(source);
+	size_t prevEnd = 0;
+	auto out = [&](size_t start, size_t len, const char *kind) {
+		if (start < prevEnd) return;
+		std::printf("%zu %zu %s\n", start, len, kind);
+		prevEnd = start + len;
+	};
+	// 命名空间行的特殊高亮：# 开头整行归 namespace
+	for (auto *t : tokens.getTokens()) {
+		if (t->getType() == Token::EOF) break;
+		const int type = t->getType();
+		const size_t cpIdx = (size_t)t->getStartIndex();
+		const size_t start = cpIdx < cpBytes.size() ? cpBytes[cpIdx] : source.size();
+		const size_t len = t->getText().size();
+		switch (type) {
+		case SigilHeaderLexer::LINE_COMMENT:
+		case SigilHeaderLexer::BLOCK_COMMENT:
+		case SigilHeaderLexer::DOC_COMMENT:
+			out(start, len, "comment");
+			break;
+		case SigilHeaderLexer::NS:
+			out(start, 1, "punctuation");
+			out(start + 1, len - 1, "function");
+			break;
+		case SigilHeaderLexer::IDENTIFIER: {
+			// 上下文判定：前一个非隐藏 token 是 '~' 或 '@' → 名字；':' 后 → 类型；否则参数名
+			// （隐藏通道里注释已剔除，直接看 token 序）
+			const auto &all = tokens.getTokens();
+			// 找本 token 在流里的位置
+			size_t idx = 0;
+			for (size_t k = 0; k < all.size(); k++)
+				if (all[k] == t) { idx = k; break; }
+			// 向前找最近的可见 token
+			int prevType = 0;
+			for (ssize_t k = (ssize_t)idx - 1; k >= 0; k--) {
+				const int ty = all[k]->getType();
+				if (ty == SigilHeaderLexer::WS) continue;
+				prevType = ty;
+				break;
+			}
+			// 隐式 token 编号（grammar 首次出现顺序）：
+			// T__0='@' T__1='(' T__2=',' T__3=')' T__4='->' T__5=';' T__6='~' T__7=':'
+			if (prevType == SigilHeaderLexer::T__0 || prevType == SigilHeaderLexer::T__6) {
+				// '@' 或 '~' 后的名字 = 导出/触发器名
+				out(start, len, "function");
+			} else if (prevType == SigilHeaderLexer::T__7) {
+				// ':' 后的类型
+				out(start, len, "type");
+			} else {
+				out(start, len, "variable");
+			}
+			break;
+		}
+		default: {
+			// 标点与关键字：~ @ ( ) : , ; -> #
+			const std::string text = t->getText();
+			if (text == "->" || type == SigilHeaderLexer::T__4) out(start, len, "operator");
+			else out(start, len, "punctuation");
+			break;
+		}
+		}
 	}
 }
 

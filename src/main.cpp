@@ -40,6 +40,23 @@ int main(int argc, char **argv) {
 		std::cerr << "用法: sigil-cpp [--tokens|--format|--serve] <file.sig>" << std::endl;
 		return 2;
 	}
+	// --tokens-header：头文件语言（.sigh）的 token 流
+	if (std::string(argv[1]) == "--tokens-header") {
+		std::string src;
+		if (argc >= 3) {
+			std::ifstream tf(argv[2]);
+			if (!tf) { std::cerr << "读不了文件 " << argv[2] << std::endl; return 2; }
+			std::stringstream ts;
+			ts << tf.rdbuf();
+			src = ts.str();
+		} else {
+			std::stringstream ss;
+			ss << std::cin.rdbuf();
+			src = ss.str();
+		}
+		sigil::printHeaderTokens(src);
+		return 0;
+	}
 	// --tokens：从 stdin 或文件读源码，输出高亮用 token 流（供编辑器语义高亮）
 	if (std::string(argv[1]) == "--tokens") {
 		std::string src;

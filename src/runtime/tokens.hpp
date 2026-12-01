@@ -1,8 +1,10 @@
-// 高亮用的 token 流：用真正的词法 + 语法分析产出，供编辑器 semantic tokens 使用
+// 语义高亮 token 流：供编辑器插件消费
 #pragma once
 #include <string>
 
 namespace sigil {
-/** 输出 "字节偏移 字节长度 类别" 每行一条；类别见 tokens.cpp */
+/** 主语言 token 流（byte offset | byte length | kind），供 `--tokens` */
 void printTokens(const std::string &source);
+/** 头文件语言 token 流，供 `--tokens-header` */
+void printHeaderTokens(const std::string &source);
 } // namespace sigil

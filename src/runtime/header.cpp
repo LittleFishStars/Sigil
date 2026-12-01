@@ -2,11 +2,10 @@
 #include "header.hpp"
 // values.hpp 为了 boost 定义了宏 EOF；生成的 parser 头文件里有 EOF() 方法。
 // 包一层 push_macro/pop_macro，包含完再恢复，互不影响。
-#pragma push_macro("EOF")
 #undef EOF
 #include "SigilHeaderLexer.h"
 #include "SigilHeaderParser.h"
-#pragma pop_macro("EOF")
+// 本 TU 不用 boost，不需要恢复 EOF 宏
 #include "antlr4-runtime.h"
 #include <algorithm>
 #include <fstream>

@@ -49,10 +49,10 @@ function buildOffsetMap(text: string) {
 	return { lineAt, colAt };
 }
 
-function runTokens(source: string): Promise<RawToken[]> {
+function runTokens(source: string, headerMode: boolean): Promise<RawToken[]> {
 	return new Promise((resolve) => {
 		const { cmd } = findInterpreter();
-		const proc = cp.spawn(cmd, ["--tokens"], { stdio: ["pipe", "pipe", "pipe"] });
+		const proc = cp.spawn(cmd, [headerMode ? "--tokens-header" : "--tokens"], { stdio: ["pipe", "pipe", "pipe"] });
 		let out = "";
 		proc.stdout?.on("data", (d: Buffer) => (out += d.toString()));
 		proc.on("error", () => resolve([]));
@@ -83,7 +83,8 @@ export class SigilSemanticTokensProvider implements vscode.DocumentSemanticToken
 		if (hit && hit.version === document.version) return hit.data;
 
 		const text = document.getText();
-		const raw = await runTokens(text);
+		const headerMode = document.languageId === "sigil-header";
+		const raw = await runTokens(text, headerMode);
 		if (!raw.length) return null; // 拿不到解释器就让 TextMate 兜底
 
 		const { lineAt, colAt } = buildOffsetMap(text);

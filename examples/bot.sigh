@@ -1,7 +1,12 @@
-# hello 的外部接口声明
-# 触发器（写在脚本里，不属于头文件）：
-#   when @get_message(text: str, nick: str, qq: num, msgId: str, isGroup: bool, groupId: num, atSelf: bool)
-# 宿主导出：
+// OpenQQ 宿主外部接口声明
+// 脚本里用 include 'bot.sigh' 引入；命名空间必须是 #bot。
+
+#bot
+
+// 触发器：宿主投递的事件，脚本里用 when @get_message 接收
+~@get_message(text: str, nick: str, qq: num, msgId: str, isGroup: bool, groupId: num, atSelf: bool);
+
+// 导出：脚本里直接调用
 @ai(content: str) -> str;
 @memory.set(key: str, value: str) -> null;
 @memory.get(key: str) -> str;

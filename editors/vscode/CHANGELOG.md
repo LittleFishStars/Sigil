@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2 - 2026-12-01
+
+- 修 `.sigh` 头文件语义高亮错乱：之前把头文件喂给主语言的 `--tokens`（把 `#bot`、`~@` 当脚本词法读），
+  现在按 languageId 分发到新的 `--tokens-header`；导出/触发器名着 function、类型着 type、注释着 comment
+
 ## 0.5.1
 
 - 修格式化对 `switch` 的处理：switch 的 `{}` 现在按块排版（换行 + 缩进），
