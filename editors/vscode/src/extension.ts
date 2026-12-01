@@ -181,8 +181,10 @@ class SigilCompletionProvider implements vscode.CompletionItemProvider {
 				decl.isTrigger ? `触发器：(${decl.params.join(", ")})` : `(${decl.params.join(", ")}) -> ${decl.returns ?? "null"}`;
 			for (const decl of resolveIncludes(document)) {
 				const label = decl.isTrigger ? `~@${decl.name}` : `@${decl.name}`;
-				// 插入只写名字：用户已经打了 @（~@ 时 @ 也在替换范围之前）
-				push(label, vscode.CompletionItemKind.Function, "头文件声明", params(decl), "1", decl.name);
+				// 触发器：插入名字 + 全部参数占位（形参按位置绑定，参数名就是脚本里的变量名）
+				const ph = decl.params.map((pr, i) => "${" + (i + 1) + ":" + pr + "}").join(", ");
+				const insert = decl.isTrigger ? `${decl.name}(${ph}) {$0}` : decl.name;
+				push(label, vscode.CompletionItemKind.Function, "头文件声明", params(decl), "1", insert);
 			}
 			// 本文档里的声明（头文件编辑器自身）
 			const headerRe = /(~?)@([A-Za-z_][A-Za-z0-9_.]*)\s*\(([^)]*)\)\s*(?:->\s*([A-Za-z_][A-Za-z0-9_.]*))?\s*;/g;
@@ -191,13 +193,15 @@ class SigilCompletionProvider implements vscode.CompletionItemProvider {
 			while ((m = headerRe.exec(text)) !== null) {
 				const isTrigger = m[1] === "~";
 				const ps = m[3].split(",").map((x) => x.trim()).filter(Boolean).map((x) => x.split(":")[0].trim());
+				const ph = ps.map((pr, i) => "${" + (i + 1) + ":" + pr + "}").join(", ");
+				const insert = isTrigger ? `${m[2]}(${ph}) {$0}` : m[2];
 				push(
 					`${m[1]}@${m[2]}`,
 					vscode.CompletionItemKind.Function,
 					"文档内声明",
 					isTrigger ? `触发器：(${ps.join(", ")})` : `(${ps.join(", ")}) -> ${m[4] ?? "null"}`,
 					"1",
-					m[2],
+					insert,
 				);
 			}
 			return new vscode.CompletionList(items, false);

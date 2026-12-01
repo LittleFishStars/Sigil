@@ -1,3 +1,3 @@
 include 'bot.sigh';
 
-when @@chat.remove
+when @get_message()
