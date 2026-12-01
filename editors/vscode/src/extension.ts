@@ -160,12 +160,16 @@ class SigilCompletionProvider implements vscode.CompletionItemProvider {
 			doc?: string,
 			sortGroup = "2",
 			insert?: string,
+			filterText?: string,
 		) => {
 			if (seen.has(label)) return;
 			seen.add(label);
 			const item = new vscode.CompletionItem(label, kind);
 			item.detail = detail;
 			item.sortText = sortGroup + label; // 关键字排最前，变量/内置其次
+			// label 里的 ~@ 前缀会干扰 VS Code 的模糊过滤（打 @g 时 ~@get_message 匹配不上），
+			// 用纯名字做过滤键：打 @g → "g" 对 "get_message" 稳定命中
+			if (filterText !== undefined) item.filterText = filterText;
 			// VS Code 的替换范围只覆盖 @ 后面的单词；label 带 @ 前缀时必须显式给插入文本，
 			// 否则回车应用会变成 @@名字
 			if (insert !== undefined) item.insertText = new vscode.SnippetString(insert);
@@ -184,7 +188,7 @@ class SigilCompletionProvider implements vscode.CompletionItemProvider {
 				// 触发器：插入名字 + 全部参数占位（形参按位置绑定，参数名就是脚本里的变量名）
 				const ph = decl.params.map((pr, i) => "${" + (i + 1) + ":" + pr + "}").join(", ");
 				const insert = decl.isTrigger ? `${decl.name}(${ph}) {$0}` : decl.name;
-				push(label, vscode.CompletionItemKind.Function, "头文件声明", params(decl), "1", insert);
+				push(label, vscode.CompletionItemKind.Function, "头文件声明", params(decl), "1", insert, decl.name);
 			}
 			// 本文档里的声明（头文件编辑器自身）
 			const headerRe = /(~?)@([A-Za-z_][A-Za-z0-9_.]*)\s*\(([^)]*)\)\s*(?:->\s*([A-Za-z_][A-Za-z0-9_.]*))?\s*;/g;
@@ -202,6 +206,7 @@ class SigilCompletionProvider implements vscode.CompletionItemProvider {
 					isTrigger ? `触发器：(${ps.join(", ")})` : `(${ps.join(", ")}) -> ${m[4] ?? "null"}`,
 					"1",
 					insert,
+					m[2],
 				);
 			}
 			return new vscode.CompletionList(items, false);
